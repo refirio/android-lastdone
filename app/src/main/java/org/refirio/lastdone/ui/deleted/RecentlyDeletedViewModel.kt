@@ -43,7 +43,7 @@ internal sealed interface RecentlyDeletedState {
 }
 
 internal enum class DeletedItemAction { Restore, Delete }
-internal enum class DeletedItemMessage { Restored, Deleted, Expired, Unavailable, RestoreFailed, DeleteFailed }
+internal enum class DeletedItemMessage { Restored, Deleted, Expired, Stale, Unavailable, RestoreFailed, DeleteFailed }
 
 internal class RecentlyDeletedViewModel(
     private val loadRepository: suspend () -> LastDoneRepository,
@@ -86,7 +86,7 @@ internal class RecentlyDeletedViewModel(
         loadAttempts.update { it + 1 }
     }
 
-    fun confirm(action: DeletedItemAction, id: String) {
+    fun confirm(action: DeletedItemAction, id: String, expectedDeletedAt: Instant) {
         // The row may expire while confirmation is open. The repository rechecks eligibility.
         if (!_busy.compareAndSet(false, true)) return
         viewModelScope.launch {
@@ -97,14 +97,15 @@ internal class RecentlyDeletedViewModel(
             try {
                 val repository = loadRepository()
                 val result = when (action) {
-                    DeletedItemAction.Restore -> repository.restoreItem(id)
-                    DeletedItemAction.Delete -> repository.permanentlyDeleteItem(id)
+                    DeletedItemAction.Restore -> repository.restoreItem(id, expectedDeletedAt)
+                    DeletedItemAction.Delete -> repository.permanentlyDeleteItem(id, expectedDeletedAt)
                 }
                 val message = when (result) {
                     is OperationResult.Success -> when (action) {
                         DeletedItemAction.Restore -> DeletedItemMessage.Restored
                         DeletedItemAction.Delete -> DeletedItemMessage.Deleted
                     }
+                    Failure.StaleDeletion -> DeletedItemMessage.Stale
                     Failure.RestoreExpired -> DeletedItemMessage.Expired
                     Failure.NotFound, Failure.InvalidItemState -> DeletedItemMessage.Unavailable
                     else -> {
@@ -112,7 +113,7 @@ internal class RecentlyDeletedViewModel(
                         failure
                     }
                 }
-                if (message == DeletedItemMessage.Expired || message == DeletedItemMessage.Unavailable) {
+                if (message in setOf(DeletedItemMessage.Expired, DeletedItemMessage.Stale, DeletedItemMessage.Unavailable)) {
                     refreshes.update { it + 1 }
                 }
                 notifications.send(message)

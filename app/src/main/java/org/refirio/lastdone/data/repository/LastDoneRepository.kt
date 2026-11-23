@@ -114,9 +114,10 @@ class LastDoneRepository(
         Success(Unit)
     }
 
-    suspend fun restoreItem(id: String): OperationResult<Unit> = database.withTransaction {
+    suspend fun restoreItem(id: String, expectedDeletedAt: Instant): OperationResult<Unit> = database.withTransaction {
         val item = items.findById(id) ?: return@withTransaction Failure.NotFound
         val deletedAt = item.deletedAt ?: return@withTransaction Failure.InvalidItemState
+        if (deletedAt != expectedDeletedAt) return@withTransaction Failure.StaleDeletion
         if (!clock.instant().isBefore(restoreDeadline(deletedAt))) {
             return@withTransaction Failure.RestoreExpired
         }
@@ -124,9 +125,10 @@ class LastDoneRepository(
         Success(Unit)
     }
 
-    suspend fun permanentlyDeleteItem(id: String): OperationResult<Unit> = database.withTransaction {
+    suspend fun permanentlyDeleteItem(id: String, expectedDeletedAt: Instant): OperationResult<Unit> = database.withTransaction {
         val item = items.findById(id) ?: return@withTransaction Failure.NotFound
-        if (item.deletedAt == null) return@withTransaction Failure.InvalidItemState
+        val deletedAt = item.deletedAt ?: return@withTransaction Failure.InvalidItemState
+        if (deletedAt != expectedDeletedAt) return@withTransaction Failure.StaleDeletion
         items.deleteById(id)
         Success(Unit)
     }

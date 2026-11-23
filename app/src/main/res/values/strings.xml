@@ -70,6 +70,7 @@
     <string name="deleted_item_delete_explanation">項目と関連するすべての実施履歴が完全に削除されます。削除後は復元できません。</string>
     <string name="deleted_item_restored">項目を復元しました</string>
     <string name="deleted_item_permanently_deleted">項目を完全に削除しました</string>
+    <string name="deleted_item_stale">削除状態が変わりました。項目を選び直してください。</string>
     <string name="deleted_item_expired">復元期限が切れています。</string>
     <string name="deleted_item_unavailable">対象の削除済み項目が見つかりません。</string>
     <string name="deleted_item_restore_failed">項目を復元できませんでした。もう一度お試しください。</string>

@@ -6,6 +6,7 @@ import android.icu.util.TimeZone
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -401,7 +402,7 @@ class HomeNavigationTest {
             if (removeBeforeLoad) {
                 removeBeforeLoad = false
                 repository.softDeleteItem(item.id).value()
-                repository.permanentlyDeleteItem(item.id).value()
+                repository.permanentlyDeleteItem(item.id, instant).value()
             }
             repository
         }
@@ -810,12 +811,13 @@ class HomeNavigationTest {
         awaitText("項目を完全に削除しました")
         awaitText("復元できる項目はありません。")
         assertTrue(runBlocking { repository.observeHistory(item.id).first() }.isEmpty())
-        assertEquals(OperationResult.Failure.NotFound, runBlocking { repository.restoreItem(item.id) })
+        assertEquals(OperationResult.Failure.NotFound, runBlocking { repository.restoreItem(item.id, instant) })
     }
 
     @Test
     fun visibleRowDisappearsAtDeadlineWithoutDatabaseWrite() {
-        val deadline = instant.plusSeconds(168 * 3_600L)
+        val deletedAt = instant
+        val deadline = deletedAt.plusSeconds(168 * 3_600L)
         val item = runBlocking {
             val created = repository.createItem("期限到達の項目").value()
             repository.softDeleteItem(created.id).value()
@@ -829,9 +831,9 @@ class HomeNavigationTest {
         // Advance the injected clock without publishing a date event.
         instant = deadline
         awaitText("復元できる項目はありません。")
-        assertEquals(OperationResult.Failure.RestoreExpired, runBlocking { repository.restoreItem(item.id) })
+        assertEquals(OperationResult.Failure.RestoreExpired, runBlocking { repository.restoreItem(item.id, deletedAt) })
         instant = deadline.plusMillis(1)
-        assertEquals(OperationResult.Failure.RestoreExpired, runBlocking { repository.restoreItem(item.id) })
+        assertEquals(OperationResult.Failure.RestoreExpired, runBlocking { repository.restoreItem(item.id, deletedAt) })
     }
 
     @Test
@@ -884,10 +886,36 @@ class HomeNavigationTest {
         openRecentlyDeleted()
         awaitText("先に消去された項目")
         deletedAction(item.id, "復元").performClick()
-        runBlocking { repository.permanentlyDeleteItem(item.id).value() }
+        runBlocking { repository.permanentlyDeleteItem(item.id, instant).value() }
         compose.onNodeWithText("復元する").performClick()
         awaitText("対象の削除済み項目が見つかりません。")
         awaitText("復元できる項目はありません。")
+    }
+
+    @Test
+    fun oldDeleteConfirmationIsRejectedAfterRedeletion() {
+        val deletedAt = instant
+        val item = runBlocking {
+            val created = repository.createItem("再削除の項目", firstPerformedAt = repository.today()).value()
+            repository.softDeleteItem(created.id).value()
+            created
+        }
+        openApp()
+        openRecentlyDeleted()
+        awaitText(item.name)
+        deletedAction(item.id, "完全に削除").performClick()
+        awaitText("完全に削除する")
+
+        runBlocking {
+            repository.restoreItem(item.id, deletedAt).value()
+            instant = deletedAt.plusMillis(1)
+            repository.softDeleteItem(item.id).value()
+        }
+        compose.onNodeWithText("完全に削除する").performClick()
+        awaitText("削除状態が変わりました。項目を選び直してください。")
+        awaitText(item.name)
+        assertEquals(instant, runBlocking { database.itemDao().findById(item.id)?.deletedAt })
+        assertEquals(1, runBlocking { repository.observeHistory(item.id).first().size })
     }
 
     @Test
@@ -1066,10 +1094,35 @@ class HomeNavigationTest {
         awaitItemOrder(listOf(first.id, second.id, added.id))
 
         startPreview()
-        runBlocking { repository.restoreItem(third.id).value() }
+        runBlocking { repository.restoreItem(third.id, instant).value() }
         awaitText(third.name)
         endHomeDrag()
         awaitItemOrder(listOf(first.id, second.id, added.id, third.id))
+    }
+
+    @Test
+    fun accessibilityActionsMoveItemsInBothDirections() {
+        val (first, second) = runBlocking {
+            repository.createItem("先頭の項目").value() to repository.createItem("末尾の項目").value()
+        }
+        openApp()
+        awaitText(first.name)
+
+        fun move(label: String) {
+            val actions = compose.onNodeWithText(first.name).fetchSemanticsNode()
+                .config[SemanticsActions.CustomActions]
+            compose.runOnIdle { assertTrue(actions.single { it.label == label }.action()) }
+        }
+
+        move("下へ移動")
+        awaitItemOrder(listOf(second.id, first.id))
+        compose.waitUntil(5_000) {
+            compose.onNodeWithText(first.name).fetchSemanticsNode()
+                .config.getOrNull(SemanticsActions.CustomActions).orEmpty()
+                .any { it.label == "上へ移動" }
+        }
+        move("上へ移動")
+        awaitItemOrder(listOf(first.id, second.id))
     }
 
     private fun itemCenter(name: String): Offset = compose.onNodeWithText(name).fetchSemanticsNode().boundsInRoot.center
@@ -1133,10 +1186,10 @@ class HomeNavigationTest {
 
         runBlocking {
             repository.softDeleteItem(item.id).value()
-            repository.restoreItem(item.id).value()
+            repository.restoreItem(item.id, instant).value()
             repository.recordToday(item.id).value()
             repository.softDeleteItem(item.id).value()
-            repository.permanentlyDeleteItem(item.id).value()
+            repository.permanentlyDeleteItem(item.id, instant).value()
         }
         assertEquals(listOf(flag, astronaut), runBlocking { recentIcons.icons.first() })
         assertEquals(4, iconDataStore.attempts)

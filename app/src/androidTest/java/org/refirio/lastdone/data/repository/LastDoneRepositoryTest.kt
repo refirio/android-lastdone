@@ -158,18 +158,18 @@ class LastDoneRepositoryTest {
         clock.now = deadline.minusNanos(1)
         assertEquals(3, repository.observeRecentlyDeletedItems().first().size)
         assertEquals(0, repository.purgeExpiredItems())
-        repository.restoreItem(first.id).value()
+        repository.restoreItem(first.id, initialTime).value()
         assertEquals(listOf(active.id, first.id), activeIds())
         assertEquals(firstHistory, repository.observeHistory(first.id).first())
 
         clock.now = deadline
         assertTrue(repository.observeRecentlyDeletedItems().first().isEmpty())
-        assertEquals(Failure.RestoreExpired, repository.restoreItem(exact.id))
+        assertEquals(Failure.RestoreExpired, repository.restoreItem(exact.id, initialTime))
         clock.now = deadline.plusNanos(1)
-        assertEquals(Failure.RestoreExpired, repository.restoreItem(later.id))
+        assertEquals(Failure.RestoreExpired, repository.restoreItem(later.id, initialTime))
         assertEquals(2, repository.purgeExpiredItems())
         assertEquals(0, repository.purgeExpiredItems())
-        assertEquals(Failure.NotFound, repository.restoreItem(exact.id))
+        assertEquals(Failure.NotFound, repository.restoreItem(exact.id, initialTime))
         assertTrue(repository.observeHistory(exact.id).first().isEmpty())
         assertTrue(repository.observeHistory(later.id).first().isEmpty())
         assertEquals(firstHistory, repository.observeHistory(first.id).first())
@@ -202,16 +202,36 @@ class LastDoneRepositoryTest {
         val first = repository.createItem("First", firstPerformedAt = repository.today()).value()
         val other = repository.createItem("Other", firstPerformedAt = repository.today()).value()
         val history = repository.observeHistory(first.id).first().single()
-        assertEquals(Failure.InvalidItemState, repository.permanentlyDeleteItem(first.id))
+        assertEquals(Failure.InvalidItemState, repository.permanentlyDeleteItem(first.id, initialTime))
         repository.softDeleteItem(first.id).value()
         assertEquals(Failure.InvalidItemState, repository.deleteHistory(history.id))
         assertEquals(Failure.InvalidItemState, repository.addHistory(first.id, repository.today().minusDays(1)))
         assertEquals(listOf(history), repository.observeHistory(first.id).first())
 
-        repository.permanentlyDeleteItem(first.id).value()
+        repository.permanentlyDeleteItem(first.id, initialTime).value()
         assertTrue(repository.observeHistory(first.id).first().isEmpty())
         assertEquals(1, repository.observeHistory(other.id).first().size)
-        assertEquals(Failure.NotFound, repository.permanentlyDeleteItem(first.id))
+        assertEquals(Failure.NotFound, repository.permanentlyDeleteItem(first.id, initialTime))
+    }
+
+    @Test
+    fun staleConfirmationsLeaveNewDeletionAndHistoryIntact() = runTest {
+        val item = repository.createItem("Item", firstPerformedAt = repository.today()).value()
+        val history = repository.observeHistory(item.id).first()
+        repository.softDeleteItem(item.id).value()
+        repository.restoreItem(item.id, initialTime).value()
+
+        val secondDeletion = initialTime.plusMillis(1)
+        clock.now = secondDeletion
+        repository.softDeleteItem(item.id).value()
+
+        assertEquals(Failure.StaleDeletion, repository.restoreItem(item.id, initialTime))
+        assertEquals(Failure.StaleDeletion, repository.permanentlyDeleteItem(item.id, initialTime))
+        assertEquals(secondDeletion, database.itemDao().findById(item.id)?.deletedAt)
+        assertEquals(history, repository.observeHistory(item.id).first())
+
+        repository.permanentlyDeleteItem(item.id, secondDeletion).value()
+        assertTrue(repository.observeHistory(item.id).first().isEmpty())
     }
 
     @Test

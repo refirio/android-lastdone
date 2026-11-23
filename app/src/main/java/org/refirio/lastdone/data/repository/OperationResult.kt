@@ -9,6 +9,7 @@ sealed interface OperationResult<out T> {
         FutureDate,
         DuplicateHistory,
         RestoreExpired,
+        StaleDeletion,
         NotFound,
         InvalidItemState,
         InvalidOrder,

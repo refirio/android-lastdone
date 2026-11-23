@@ -37,6 +37,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -54,6 +55,7 @@ internal fun RecentlyDeletedScreen(viewModel: RecentlyDeletedViewModel, onBack: 
     val resources = LocalResources.current
     var action by rememberSaveable { mutableStateOf<DeletedItemAction?>(null) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedDeletedAt by rememberSaveable { mutableStateOf<Long?>(null) }
     var selectedName by rememberSaveable { mutableStateOf("") }
 
     LaunchedEffect(viewModel, resources) {
@@ -61,6 +63,7 @@ internal fun RecentlyDeletedScreen(viewModel: RecentlyDeletedViewModel, onBack: 
             val label = when (message) {
                 DeletedItemMessage.Restored -> R.string.deleted_item_restored
                 DeletedItemMessage.Deleted -> R.string.deleted_item_permanently_deleted
+                DeletedItemMessage.Stale -> R.string.deleted_item_stale
                 DeletedItemMessage.Expired -> R.string.deleted_item_expired
                 DeletedItemMessage.Unavailable -> R.string.deleted_item_unavailable
                 DeletedItemMessage.RestoreFailed -> R.string.deleted_item_restore_failed
@@ -100,6 +103,7 @@ internal fun RecentlyDeletedScreen(viewModel: RecentlyDeletedViewModel, onBack: 
                     items(current.items, key = { it.id }) { deleted ->
                         DeletedItemRow(deleted, current.zone, busy) { selectedAction ->
                             selectedId = deleted.id
+                            selectedDeletedAt = deleted.deletedAt.toEpochMilli()
                             selectedName = deleted.name
                             action = selectedAction
                         }
@@ -112,7 +116,8 @@ internal fun RecentlyDeletedScreen(viewModel: RecentlyDeletedViewModel, onBack: 
 
     val confirmation = action
     val id = selectedId
-    if (confirmation != null && id != null) {
+    val deletedAt = selectedDeletedAt
+    if (confirmation != null && id != null && deletedAt != null) {
         val restore = confirmation == DeletedItemAction.Restore
         AlertDialog(
             onDismissRequest = { action = null },
@@ -131,7 +136,7 @@ internal fun RecentlyDeletedScreen(viewModel: RecentlyDeletedViewModel, onBack: 
                     enabled = !busy,
                     onClick = {
                         action = null
-                        viewModel.confirm(confirmation, id)
+                        viewModel.confirm(confirmation, id, Instant.ofEpochMilli(deletedAt))
                     },
                 ) {
                     if (restore) Text(stringResource(R.string.confirm_restore_item))
