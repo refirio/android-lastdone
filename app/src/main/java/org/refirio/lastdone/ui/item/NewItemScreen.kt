@@ -19,9 +19,7 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -41,10 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDate
@@ -80,40 +75,19 @@ fun NewItemScreen(viewModel: NewItemViewModel, onBack: () -> Unit, onSaved: () -
                 .verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            OutlinedTextField(
-                value = state.name,
-                onValueChange = viewModel::changeName,
-                label = { Text(stringResource(R.string.item_name_required)) },
-                isError = state.error == NewItemError.BlankName,
-                supportingText = if (state.error == NewItemError.BlankName) {
-                    { Text(stringResource(R.string.item_name_error)) }
-                } else null,
-                singleLine = true,
+            ItemFields(
+                name = state.name,
+                icon = state.icon,
+                memo = state.memo,
                 enabled = state.canEdit,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = state.icon,
-                onValueChange = viewModel::changeIcon,
-                label = { Text(stringResource(R.string.item_icon_optional)) },
-                leadingIcon = if (state.icon.isBlank()) {
-                    { Icon(painterResource(R.drawable.ic_event), contentDescription = null) }
-                } else null,
-                isError = state.error == NewItemError.InvalidIcon,
-                supportingText = if (state.error == NewItemError.InvalidIcon) {
-                    { Text(stringResource(R.string.item_icon_error)) }
-                } else null,
-                singleLine = true,
-                enabled = state.canEdit,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = state.memo,
-                onValueChange = viewModel::changeMemo,
-                label = { Text(stringResource(R.string.item_memo_optional)) },
-                minLines = 3,
-                enabled = state.canEdit,
-                modifier = Modifier.fillMaxWidth(),
+                error = when (state.error) {
+                    NewItemError.BlankName -> ItemFieldError.BlankName
+                    NewItemError.InvalidIcon -> ItemFieldError.InvalidIcon
+                    else -> null
+                },
+                onNameChange = viewModel::changeName,
+                onIconChange = viewModel::changeIcon,
+                onMemoChange = viewModel::changeMemo,
             )
             Row(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
@@ -169,15 +143,6 @@ fun NewItemScreen(viewModel: NewItemViewModel, onBack: () -> Unit, onSaved: () -
             )
         }
     }
-}
-
-@Composable
-private fun FormError(message: Int) {
-    Text(
-        text = stringResource(message),
-        color = MaterialTheme.colorScheme.error,
-        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

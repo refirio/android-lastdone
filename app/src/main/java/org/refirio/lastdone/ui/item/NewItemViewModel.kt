@@ -15,7 +15,6 @@ import kotlinx.coroutines.launch
 import org.refirio.lastdone.data.repository.LastDoneRepository
 import org.refirio.lastdone.data.repository.OperationResult
 import org.refirio.lastdone.data.repository.OperationResult.Failure
-import org.refirio.lastdone.domain.rules.isValidItemIcon
 
 data class NewItemUiState(
     val name: String = "",
@@ -63,11 +62,10 @@ class NewItemViewModel(
     fun save() {
         val draft = _state.value
         if (!draft.canEdit) return
-        val validationError = when {
-            draft.name.isBlank() -> NewItemError.BlankName
-            !isValidItemIcon(draft.icon) -> NewItemError.InvalidIcon
-            draft.firstPerformedAt?.isAfter(currentDate()) == true -> NewItemError.FutureDate
-            else -> null
+        val validationError = when (validateItemFields(draft.name, draft.icon)) {
+            ItemFieldError.BlankName -> NewItemError.BlankName
+            ItemFieldError.InvalidIcon -> NewItemError.InvalidIcon
+            null -> NewItemError.FutureDate.takeIf { draft.firstPerformedAt?.isAfter(currentDate()) == true }
         }
         if (validationError != null) {
             _state.value = draft.copy(error = validationError)

@@ -123,7 +123,7 @@ class HomeNavigationTest {
         compose.onNodeWithText("項目ID $selectedId").assertIsDisplayed()
         compose.onNodeWithText("項目を編集").performClick()
         awaitText("項目を編集")
-        compose.onNodeWithText("項目ID $selectedId").assertIsDisplayed()
+        awaitField("歯ブラシの交換")
         pressBack()
         awaitText("項目の詳細")
         pressBack()
@@ -287,6 +287,162 @@ class HomeNavigationTest {
         clickFormControl("保存")
         awaitText("再試行する項目")
         assertEquals("  残すメモ  ", runBlocking { repository.observeActiveItems().first().single() }.memo)
+    }
+
+    @Test
+    fun editingShowsInitialDataAndUpdatesOnlyTheItem() {
+        val item = runBlocking {
+            repository.createItem(
+                "既存項目", "猫", "  既存メモ\n次の行  ",
+                firstPerformedAt = repository.today().minusDays(2),
+            ).value()
+        }
+        val existingHistory = runBlocking { repository.observeHistory(item.id).first() }
+        runBlocking { repository.createItem("同名の項目").value() }
+        openApp()
+        openEdit("既存項目")
+
+        compose.onNode(hasText("既存項目") and hasSetTextAction()).assertIsDisplayed()
+        compose.onNode(hasText("猫") and hasSetTextAction()).assertIsDisplayed()
+        compose.onNode(hasText("  既存メモ\n次の行  ") and hasSetTextAction()).assertIsDisplayed()
+        compose.onNodeWithText("初回実施日").assertDoesNotExist()
+
+        enterField("名前（必須）", "　 ")
+        clickFormControl("保存")
+        awaitText("名前を入力してください。")
+
+        enterField("名前（必須）", "　同名の項目  ")
+        enterField("アイコン（任意）", "猫A")
+        clickFormControl("保存")
+        awaitText("アイコンは1文字で入力してください。")
+
+        enterField("アイコン（任意）", "🧑🏽‍🚀")
+        val memo = "  編集したメモ\n二行目  "
+        enterField("メモ（任意）", memo)
+        compose.onNodeWithText("保存").performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick) { click ->
+                click()
+                click()
+            }
+
+        awaitText("項目の詳細")
+        compose.onNodeWithText("項目ID ${item.id}").assertIsDisplayed()
+        val updated = runBlocking { repository.findActiveItem(item.id) }
+        assertEquals(item.copy(name = "同名の項目", icon = "🧑🏽‍🚀", memo = memo), updated)
+        assertEquals(existingHistory, runBlocking { repository.observeHistory(item.id).first() })
+    }
+
+    @Test
+    fun cancellingDeleteKeepsDraftAndConfirmedDeleteReturnsHomeWithHistoryPreserved() {
+        val item = runBlocking {
+            repository.createItem("削除対象", firstPerformedAt = repository.today()).value()
+        }
+        val existingHistory = runBlocking { repository.observeHistory(item.id).first() }
+        openApp()
+        openEdit("削除対象")
+        enterField("名前（必須）", "未保存の名前")
+
+        clickFormControl("項目を削除")
+        awaitText("項目を削除しますか？")
+        compose.onNodeWithText("キャンセル").performClick()
+        compose.onNode(hasText("未保存の名前") and hasSetTextAction()).performScrollTo().assertIsDisplayed()
+        assertEquals(item, runBlocking { repository.findActiveItem(item.id) })
+
+        clickFormControl("項目を削除")
+        compose.onNodeWithText("削除").performSemanticsAction(SemanticsActions.OnClick) { click ->
+            click()
+            click()
+        }
+
+        awaitText("まだ項目がありません")
+        compose.onNodeWithText("項目の詳細").assertDoesNotExist()
+        compose.onNodeWithText("項目を編集").assertDoesNotExist()
+        assertEquals(listOf(item.id), runBlocking { repository.observeRecentlyDeletedItems().first().map { it.id } })
+        assertEquals(existingHistory, runBlocking { repository.observeHistory(item.id).first() })
+    }
+
+    @Test
+    fun editCannotLoadAnItemThatHasAlreadyBeenDeleted() {
+        val item = runBlocking { repository.createItem("削除された項目").value() }
+        openApp()
+        awaitText("削除された項目")
+        compose.onNodeWithText("削除された項目").performClick()
+        awaitText("項目の詳細")
+        runBlocking { repository.softDeleteItem(item.id).value() }
+
+        compose.onNodeWithText("項目を編集").performClick()
+        assertUnavailableEdit()
+    }
+
+    @Test
+    fun editCannotLoadAnItemThatNoLongerExists() {
+        val item = runBlocking { repository.createItem("消去された項目").value() }
+        openApp()
+        awaitText("消去された項目")
+        compose.onNodeWithText("消去された項目").performClick()
+        awaitText("項目の詳細")
+        runBlocking {
+            repository.softDeleteItem(item.id).value()
+            repository.permanentlyDeleteItem(item.id).value()
+        }
+
+        compose.onNodeWithText("項目を編集").performClick()
+        assertUnavailableEdit()
+    }
+
+    @Test
+    fun editLoadAndWriteFailuresHaveSeparateMessagesAndPreserveDraft() {
+        val item = runBlocking { repository.createItem("元の名前", icon = "猫").value() }
+        var fail = false
+        openApp {
+            if (fail) throw IOException("Test edit operation failure")
+            repository
+        }
+        awaitText("元の名前")
+        compose.onNodeWithText("元の名前").performClick()
+        awaitText("項目の詳細")
+        compose.runOnIdle { fail = true }
+        compose.onNodeWithText("項目を編集").performClick()
+        awaitText("編集する項目を読み込めませんでした。")
+        compose.runOnIdle { fail = false }
+        compose.onNodeWithText("再試行").performClick()
+        awaitField("元の名前")
+
+        enterField("名前（必須）", "新しい名前")
+        enterField("アイコン（任意）", "　")
+        compose.runOnIdle { fail = true }
+        clickFormControl("保存")
+        awaitText("項目を保存できませんでした。もう一度お試しください。")
+        clickFormControl("項目を削除")
+        compose.onNodeWithText("削除").performClick()
+        awaitText("項目を削除できませんでした。もう一度お試しください。")
+        assertEquals(item, runBlocking { repository.findActiveItem(item.id) })
+
+        compose.runOnIdle { fail = false }
+        clickFormControl("保存")
+        awaitText("項目の詳細")
+        assertEquals(item.copy(name = "新しい名前", icon = null), runBlocking { repository.findActiveItem(item.id) })
+    }
+
+    private fun openEdit(name: String) {
+        awaitText(name)
+        compose.onNodeWithText(name).performClick()
+        awaitText("項目の詳細")
+        compose.onNodeWithText("項目を編集").performClick()
+        awaitText("項目を編集")
+        awaitField(name)
+    }
+
+    private fun awaitField(value: String) {
+        val field = hasText(value) and hasSetTextAction()
+        compose.waitUntil(5_000) { compose.onAllNodes(field).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(field).assertIsDisplayed()
+    }
+
+    private fun assertUnavailableEdit() {
+        awaitText("項目が見つかりません。削除された可能性があります。")
+        compose.onNodeWithText("保存").assertDoesNotExist()
+        compose.onNodeWithText("項目を削除").assertDoesNotExist()
     }
 
     private fun calendarDay(date: LocalDate): SemanticsNodeInteraction {

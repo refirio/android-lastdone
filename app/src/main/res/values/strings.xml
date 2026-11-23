@@ -29,4 +29,13 @@
     <string name="save">保存</string>
     <string name="confirm_date">選択</string>
     <string name="cancel">キャンセル</string>
+    <string name="edit_item_loading">項目を読み込み中…</string>
+    <string name="edit_item_load_error">編集する項目を読み込めませんでした。</string>
+    <string name="edit_item_missing">項目が見つかりません。削除された可能性があります。</string>
+    <string name="delete_item">項目を削除</string>
+    <string name="delete_item_question">項目を削除しますか？</string>
+    <string name="delete_item_explanation">削除から168時間が経過するまでは「最近削除した項目」から復元できます。</string>
+    <string name="confirm_delete">削除</string>
+    <string name="item_deleting">削除中…</string>
+    <string name="delete_item_error">項目を削除できませんでした。もう一度お試しください。</string>
 </resources>

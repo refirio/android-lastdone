@@ -36,6 +36,8 @@ import org.refirio.lastdone.R
 import org.refirio.lastdone.data.repository.LastDoneRepository
 import org.refirio.lastdone.ui.home.HomeScreen
 import org.refirio.lastdone.ui.home.HomeViewModel
+import org.refirio.lastdone.ui.item.EditItemScreen
+import org.refirio.lastdone.ui.item.EditItemViewModel
 import org.refirio.lastdone.ui.item.NewItemScreen
 import org.refirio.lastdone.ui.item.NewItemViewModel
 
@@ -101,7 +103,17 @@ fun LastDoneNavHost(
             arguments = listOf(navArgument(ITEM_ID) { type = NavType.StringType }),
         ) { entry ->
             val id = requireNotNull(entry.arguments?.getString(ITEM_ID))
-            PlaceholderScreen(R.string.edit_item, back, id)
+            val form: EditItemViewModel = viewModel(factory = viewModelFactory {
+                initializer { EditItemViewModel(id, loadRepository) }
+            })
+            EditItemScreen(
+                viewModel = form,
+                onBack = back,
+                onSaved = { if (nav.currentBackStackEntry == entry) back() },
+                onDeleted = {
+                    if (nav.currentBackStackEntry == entry) nav.popBackStack(HOME, inclusive = false)
+                },
+            )
         }
 
         composable(DELETED) { PlaceholderScreen(R.string.recently_deleted, back) }
