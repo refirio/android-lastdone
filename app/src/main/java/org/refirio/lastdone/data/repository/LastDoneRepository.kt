@@ -33,6 +33,8 @@ class LastDoneRepository(
 
     fun observeActiveItems(): Flow<List<ItemEntity>> = items.observeActive()
 
+    fun observeActiveItemsWithLatest() = items.observeActiveWithLatest()
+
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observeRecentlyDeletedItems(): Flow<List<ItemEntity>> =
         items.observeDeleted().transformLatest { deleted ->

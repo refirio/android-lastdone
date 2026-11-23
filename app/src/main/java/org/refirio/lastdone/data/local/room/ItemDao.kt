@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Update
 import java.time.Instant
+import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -17,6 +18,23 @@ interface ItemDao {
 
     @Query("SELECT * FROM items WHERE deletedAt IS NULL ORDER BY sortOrder, id")
     fun observeActive(): Flow<List<ItemEntity>>
+
+    // Compare years numerically because ISO dates can include signed, extended years.
+    @Query(
+        """
+        SELECT i.id, i.name, i.icon, (
+            SELECT h.performedAt FROM histories h
+            WHERE h.itemId = i.id
+            ORDER BY CAST(substr(h.performedAt, 1, length(h.performedAt) - 6) AS INTEGER) DESC,
+                     substr(h.performedAt, -5) DESC
+            LIMIT 1
+        ) AS latestPerformedAt
+        FROM items i
+        WHERE i.deletedAt IS NULL
+        ORDER BY i.sortOrder, i.id
+        """,
+    )
+    fun observeActiveWithLatest(): Flow<List<ActiveItemWithLatest>>
 
     @Query("SELECT * FROM items WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC, id")
     fun observeDeleted(): Flow<List<ItemEntity>>
@@ -39,3 +57,10 @@ interface ItemDao {
     @Query("DELETE FROM items WHERE id = :id")
     suspend fun deleteById(id: String): Int
 }
+
+data class ActiveItemWithLatest(
+    val id: String,
+    val name: String,
+    val icon: String?,
+    val latestPerformedAt: LocalDate?,
+)

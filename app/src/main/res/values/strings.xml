@@ -1,3 +1,19 @@
 <resources>
-    <string name="app_name">LastDone</string>
+    <string name="app_name">最後にいつやった？</string>
+    <string name="add_item">新規登録</string>
+    <string name="item_detail">項目の詳細</string>
+    <string name="edit_item">項目を編集</string>
+    <string name="recently_deleted">最近削除した項目</string>
+    <string name="more_options">その他の操作</string>
+    <string name="back">戻る</string>
+    <string name="home_empty_title">まだ項目がありません</string>
+    <string name="home_empty_description">最後にいつやったか、記録したい項目を追加しましょう。</string>
+    <string name="add_first_item">最初の項目を追加</string>
+    <string name="home_loading">項目を読み込み中</string>
+    <string name="home_load_error">項目を読み込めませんでした。</string>
+    <string name="purge_error">復元期限が切れた項目を整理できませんでした。</string>
+    <string name="retry_maintenance">整理を再試行</string>
+    <string name="retry">再試行</string>
+    <string name="last_performed_date">最終実施日 %1$d年%2$d月%3$d日</string>
+    <string name="placeholder_item_id">項目ID %1$s</string>
 </resources>
