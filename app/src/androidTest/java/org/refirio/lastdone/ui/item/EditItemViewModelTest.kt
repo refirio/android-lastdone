@@ -17,6 +17,8 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.refirio.lastdone.data.local.preferences.RecentIconsStore
+import org.refirio.lastdone.data.local.preferences.TestIconDataStore
 import org.refirio.lastdone.data.local.room.LastDoneDatabase
 import org.refirio.lastdone.data.repository.LastDoneRepository
 import org.refirio.lastdone.data.repository.OperationResult
@@ -49,7 +51,7 @@ class EditItemViewModelTest {
         val viewModel = withContext(Dispatchers.Main) {
             val factory = viewModelFactory {
                 initializer {
-                    EditItemViewModel(itemId) {
+                    EditItemViewModel(itemId, RecentIconsStore(TestIconDataStore())) {
                         if (repositoryLoads.incrementAndGet() > 1) allowWrite.await()
                         repository
                     }

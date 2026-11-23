@@ -5,8 +5,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import org.refirio.lastdone.data.local.preferences.RecentIconsStore
 import org.refirio.lastdone.data.repository.LastDoneRepository
 import org.refirio.lastdone.data.repository.OperationResult
 import org.refirio.lastdone.data.repository.OperationResult.Failure
@@ -32,10 +35,12 @@ internal enum class EditItemOperation { Save, Delete }
 
 internal class EditItemViewModel(
     private val itemId: String,
+    private val recentIcons: RecentIconsStore,
     private val loadRepository: suspend () -> LastDoneRepository,
 ) : ViewModel() {
     private val _state = MutableStateFlow<EditItemUiState>(EditItemUiState.Loading)
     val state = _state.asStateFlow()
+    val iconSuggestions = recentIcons.icons.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     init {
         loadItem()
@@ -104,25 +109,30 @@ internal class EditItemViewModel(
     ) {
         _state.value = draft.copy(operation = operation, failedOperation = null)
         viewModelScope.launch {
-            _state.value = try {
-                when (val result = loadRepository().execute()) {
-                    is OperationResult.Success -> when (operation) {
-                        EditItemOperation.Save -> EditItemUiState.Saved
-                        EditItemOperation.Delete -> EditItemUiState.Deleted
-                    }
-                    Failure.BlankName -> draft.copy(fieldError = ItemFieldError.BlankName, failedOperation = null)
-                    Failure.InvalidIcon -> draft.copy(fieldError = ItemFieldError.InvalidIcon, failedOperation = null)
-                    Failure.NotFound, Failure.InvalidItemState -> EditItemUiState.Missing
-                    else -> {
-                        Log.e("LastDone", "Unexpected item edit result: $result")
-                        draft.copy(failedOperation = operation)
-                    }
-                }
+            val result = try {
+                loadRepository().execute()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 Log.e("LastDone", "Item operation failed: $operation", error)
-                draft.copy(failedOperation = operation)
+                _state.value = draft.copy(failedOperation = operation)
+                return@launch
+            }
+            _state.value = when (result) {
+                is OperationResult.Success -> when (operation) {
+                    EditItemOperation.Save -> {
+                        recentIcons.recordAfterSave(draft.icon)
+                        EditItemUiState.Saved
+                    }
+                    EditItemOperation.Delete -> EditItemUiState.Deleted
+                }
+                Failure.BlankName -> draft.copy(fieldError = ItemFieldError.BlankName, failedOperation = null)
+                Failure.InvalidIcon -> draft.copy(fieldError = ItemFieldError.InvalidIcon, failedOperation = null)
+                Failure.NotFound, Failure.InvalidItemState -> EditItemUiState.Missing
+                else -> {
+                    Log.e("LastDone", "Unexpected item edit result: $result")
+                    draft.copy(failedOperation = operation)
+                }
             }
         }
     }

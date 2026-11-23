@@ -78,4 +78,5 @@
     <string name="reorder_move_down">下へ移動</string>
     <string name="reorder_list_changed">項目が変わったため、並び順を保存できませんでした。</string>
     <string name="reorder_save_failed">並び順を保存できませんでした。もう一度お試しください。</string>
+    <string name="recent_icons">最近使ったアイコン</string>
 </resources>

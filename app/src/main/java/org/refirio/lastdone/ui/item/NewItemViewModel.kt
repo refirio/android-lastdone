@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.refirio.lastdone.data.local.preferences.RecentIconsStore
 import org.refirio.lastdone.data.repository.LastDoneRepository
 import org.refirio.lastdone.data.repository.OperationResult
 import org.refirio.lastdone.data.repository.OperationResult.Failure
@@ -34,9 +35,11 @@ class NewItemViewModel(
     private val loadRepository: suspend () -> LastDoneRepository,
     dateChanges: Flow<Long>,
     private val currentDate: () -> LocalDate,
+    private val recentIcons: RecentIconsStore,
 ) : ViewModel() {
     private val _state = MutableStateFlow(NewItemUiState())
     val state = _state.asStateFlow()
+    val iconSuggestions = recentIcons.icons.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val today = dateChanges.map { currentDate() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, currentDate())
@@ -90,7 +93,10 @@ class NewItemViewModel(
             }
 
             _state.value = when (result) {
-                is OperationResult.Success -> draft.copy(saved = true, error = null)
+                is OperationResult.Success -> {
+                    recentIcons.recordAfterSave(result.value.icon)
+                    draft.copy(saved = true, error = null)
+                }
                 Failure.BlankName -> draft.copy(error = NewItemError.BlankName)
                 Failure.InvalidIcon -> draft.copy(error = NewItemError.InvalidIcon)
                 Failure.FutureDate -> draft.copy(error = NewItemError.FutureDate)

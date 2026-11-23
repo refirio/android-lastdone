@@ -14,6 +14,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import java.time.LocalDate
 import kotlinx.coroutines.flow.StateFlow
+import org.refirio.lastdone.data.local.preferences.RecentIconsStore
 import org.refirio.lastdone.data.repository.LastDoneRepository
 import org.refirio.lastdone.ui.deleted.RecentlyDeletedScreen
 import org.refirio.lastdone.ui.deleted.RecentlyDeletedViewModel
@@ -36,6 +37,7 @@ private const val ITEM_ID = "itemId"
 @Composable
 fun LastDoneNavHost(
     loadRepository: suspend () -> LastDoneRepository,
+    recentIcons: RecentIconsStore,
     dateChanges: StateFlow<Long>,
     maintenanceFailed: StateFlow<Boolean>,
     retryMaintenance: () -> Unit,
@@ -65,7 +67,7 @@ fun LastDoneNavHost(
 
         composable(ADD) { entry ->
             val form: NewItemViewModel = viewModel(factory = viewModelFactory {
-                initializer { NewItemViewModel(loadRepository, dateChanges, currentDate) }
+                initializer { NewItemViewModel(loadRepository, dateChanges, currentDate, recentIcons) }
             })
             NewItemScreen(
                 viewModel = form,
@@ -95,7 +97,7 @@ fun LastDoneNavHost(
         ) { entry ->
             val id = requireNotNull(entry.arguments?.getString(ITEM_ID))
             val form: EditItemViewModel = viewModel(factory = viewModelFactory {
-                initializer { EditItemViewModel(id, loadRepository) }
+                initializer { EditItemViewModel(id, recentIcons, loadRepository) }
             })
             EditItemScreen(
                 viewModel = form,

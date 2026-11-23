@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.util.Log
 import androidx.core.content.ContextCompat
+import androidx.datastore.preferences.preferencesDataStore
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -21,14 +22,18 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.refirio.lastdone.data.local.preferences.RecentIconsStore
 import org.refirio.lastdone.data.local.room.LastDoneDatabase
 import org.refirio.lastdone.data.repository.LastDoneRepository
+
+private val Context.recentIconsDataStore by preferencesDataStore(name = "recent_icons")
 
 class LastDoneApplication : Application() {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val database by lazy {
         Room.databaseBuilder(this, LastDoneDatabase::class.java, "lastdone.db").build()
     }
+    val recentIcons by lazy { RecentIconsStore(recentIconsDataStore) }
     private val repository by lazy { LastDoneRepository(database) }
 
     private val _dateChanges = MutableStateFlow(0L)

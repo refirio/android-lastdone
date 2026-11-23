@@ -46,6 +46,7 @@ internal fun EditItemScreen(
     onDeleted: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val iconSuggestions by viewModel.iconSuggestions.collectAsStateWithLifecycle()
     val ready = state as? EditItemUiState.Ready
     val busy = ready?.operation != null || state == EditItemUiState.Saved || state == EditItemUiState.Deleted
     val focus = LocalFocusManager.current
@@ -97,6 +98,7 @@ internal fun EditItemScreen(
                         error = current.fieldError,
                         onNameChange = viewModel::changeName,
                         onIconChange = viewModel::changeIcon,
+                        iconSuggestions = iconSuggestions,
                         onMemoChange = viewModel::changeMemo,
                     )
 

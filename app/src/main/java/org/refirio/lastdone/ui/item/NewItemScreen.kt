@@ -42,6 +42,7 @@ import org.refirio.lastdone.ui.components.DateSelectionDialog
 @Composable
 fun NewItemScreen(viewModel: NewItemViewModel, onBack: () -> Unit, onSaved: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val iconSuggestions by viewModel.iconSuggestions.collectAsStateWithLifecycle()
     val today by viewModel.today.collectAsStateWithLifecycle()
     val focusManager = LocalFocusManager.current
     var showCalendar by rememberSaveable { mutableStateOf(false) }
@@ -80,6 +81,7 @@ fun NewItemScreen(viewModel: NewItemViewModel, onBack: () -> Unit, onSaved: () -
                 },
                 onNameChange = viewModel::changeName,
                 onIconChange = viewModel::changeIcon,
+                iconSuggestions = iconSuggestions,
                 onMemoChange = viewModel::changeMemo,
             )
             Row(

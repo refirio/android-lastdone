@@ -49,6 +49,8 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.refirio.lastdone.data.local.preferences.RecentIconsStore
+import org.refirio.lastdone.data.local.preferences.TestIconDataStore
 import org.refirio.lastdone.data.local.room.LastDoneDatabase
 import org.refirio.lastdone.data.repository.LastDoneRepository
 import org.refirio.lastdone.data.repository.OperationResult
@@ -62,6 +64,8 @@ class HomeNavigationTest {
 
     private lateinit var database: LastDoneDatabase
     private lateinit var repository: LastDoneRepository
+    private val iconDataStore = TestIconDataStore()
+    private val recentIcons = RecentIconsStore(iconDataStore)
     private val dateChanges = MutableStateFlow(0L)
     private val maintenanceFailed = MutableStateFlow(false)
     @Volatile private var instant = Instant.parse("2024-03-08T23:30:00Z")
@@ -1091,6 +1095,102 @@ class HomeNavigationTest {
         }
     }
 
+    @Test
+    fun recentIconsCanBeSelectedInBothFormsAndSurviveItemDeletion() {
+        val astronaut = "🧑🏽‍🚀"
+        val flag = "🇯🇵"
+        runBlocking {
+            recentIcons.recordAfterSave(astronaut)
+            recentIcons.recordAfterSave(flag)
+        }
+        openApp()
+        awaitText("まだ項目がありません")
+        compose.onNodeWithContentDescription("新規登録").performClick()
+        enterField("名前（必須）", "候補の項目")
+        compose.onNodeWithTag("recent-icon-$astronaut").performScrollTo().performClick()
+        assertEquals(listOf(flag, astronaut), runBlocking { recentIcons.icons.first() })
+        clickFormControl("保存")
+        awaitText("最後にいつやった？")
+        awaitText("候補の項目")
+        val item = runBlocking { repository.observeActiveItems().first().single() }
+        assertEquals(astronaut, item.icon)
+        assertEquals(listOf(astronaut, flag), runBlocking { recentIcons.icons.first() })
+
+        openEdit("候補の項目")
+        compose.onNodeWithTag("recent-icon-$flag").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("戻る").performClick()
+        awaitText("項目の詳細")
+        assertEquals(listOf(astronaut, flag), runBlocking { recentIcons.icons.first() })
+        compose.onNodeWithText("項目を編集").performClick()
+        compose.onNodeWithTag("recent-icon-$flag").performScrollTo().performClick()
+        clickFormControl("保存")
+        awaitText("項目の詳細")
+        assertEquals(flag, runBlocking { repository.findActiveItem(item.id) }?.icon)
+        assertEquals(listOf(flag, astronaut), runBlocking { recentIcons.icons.first() })
+
+        runBlocking {
+            repository.softDeleteItem(item.id).value()
+            repository.restoreItem(item.id).value()
+            repository.recordToday(item.id).value()
+            repository.softDeleteItem(item.id).value()
+            repository.permanentlyDeleteItem(item.id).value()
+        }
+        assertEquals(listOf(flag, astronaut), runBlocking { recentIcons.icons.first() })
+        assertEquals(4, iconDataStore.attempts)
+    }
+
+    @Test
+    fun iconHistorySkipsInputCancelValidationRoomFailureAndBlankSave() {
+        openApp()
+        awaitText("まだ項目がありません")
+        compose.onNodeWithContentDescription("新規登録").performClick()
+        compose.onNodeWithText("最近使ったアイコン").assertDoesNotExist()
+        enterField("アイコン（任意）", "猫")
+        clickFormControl("保存")
+        awaitText("名前を入力してください。")
+        compose.onNodeWithContentDescription("戻る").performClick()
+        awaitText("まだ項目がありません")
+        assertEquals(0, iconDataStore.attempts)
+
+        compose.onNodeWithContentDescription("新規登録").performClick()
+        enterField("名前（必須）", "履歴なしの項目")
+        enterField("アイコン（任意）", "猫")
+        database.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_item_insert BEFORE INSERT ON items BEGIN SELECT RAISE(ABORT, 'test'); END",
+        )
+        clickFormControl("保存")
+        awaitText("項目を保存できませんでした。もう一度お試しください。")
+        assertEquals(0, iconDataStore.attempts)
+
+        database.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_item_insert")
+        enterField("アイコン（任意）", "　")
+        clickFormControl("保存")
+        awaitText("最後にいつやった？")
+        awaitText("履歴なしの項目")
+        assertEquals(0, iconDataStore.attempts)
+    }
+
+    @Test
+    fun iconWriteFailureStillNavigatesAfterExactlyOneRoomInsert() {
+        iconDataStore.failWrites = true
+        openApp()
+        awaitText("まだ項目がありません")
+        compose.onNodeWithContentDescription("新規登録").performClick()
+        enterField("名前（必須）", "保存済みの項目")
+        enterField("アイコン（任意）", "猫")
+        compose.onNodeWithText("保存").performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick) { click ->
+                click()
+                click()
+            }
+
+        awaitText("最後にいつやった？")
+        awaitText("保存済みの項目")
+        assertEquals("猫", runBlocking { repository.observeActiveItems().first().single().icon })
+        assertEquals(emptyList<String>(), runBlocking { recentIcons.icons.first() })
+        assertEquals(1, iconDataStore.attempts)
+    }
+
     private fun openDetail(name: String) {
         awaitText(name)
         compose.onNodeWithText(name).performClick()
@@ -1147,7 +1247,7 @@ class HomeNavigationTest {
     ) {
         compose.setContent {
             LastDoneTheme {
-                LastDoneNavHost(loadRepository, dateChanges, maintenanceFailed, retryMaintenance, currentDate = repository::today)
+                LastDoneNavHost(loadRepository, recentIcons, dateChanges, maintenanceFailed, retryMaintenance, currentDate = repository::today)
             }
         }
     }

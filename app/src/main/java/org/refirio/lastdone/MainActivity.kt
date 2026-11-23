@@ -17,6 +17,7 @@ class MainActivity : ComponentActivity() {
             LastDoneTheme {
                 LastDoneNavHost(
                     loadRepository = app::loadRepository,
+                    recentIcons = app.recentIcons,
                     dateChanges = app.dateChanges,
                     maintenanceFailed = app.maintenanceFailed,
                     retryMaintenance = app::purgeExpiredItems,

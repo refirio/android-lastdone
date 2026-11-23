@@ -1,17 +1,23 @@
 package org.refirio.lastdone.ui.item
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import org.refirio.lastdone.R
 import org.refirio.lastdone.domain.rules.isValidItemIcon
 
@@ -32,6 +38,7 @@ internal fun ItemFields(
     error: ItemFieldError?,
     onNameChange: (String) -> Unit,
     onIconChange: (String) -> Unit,
+    iconSuggestions: List<String>,
     onMemoChange: (String) -> Unit,
 ) {
     OutlinedTextField(
@@ -61,6 +68,21 @@ internal fun ItemFields(
         enabled = enabled,
         modifier = Modifier.fillMaxWidth(),
     )
+    if (iconSuggestions.isNotEmpty()) {
+        Column {
+            Text(stringResource(R.string.recent_icons), style = MaterialTheme.typography.labelMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                iconSuggestions.forEach { suggestion ->
+                    AssistChip(
+                        onClick = { onIconChange(suggestion) },
+                        label = { Text(suggestion, style = MaterialTheme.typography.titleMedium) },
+                        enabled = enabled,
+                        modifier = Modifier.testTag("recent-icon-$suggestion"),
+                    )
+                }
+            }
+        }
+    }
     OutlinedTextField(
         value = memo,
         onValueChange = onMemoChange,
