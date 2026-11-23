@@ -1,5 +1,7 @@
 package org.refirio.lastdone.ui.components
 
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CalendarLocale
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
@@ -13,7 +15,9 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -40,6 +44,8 @@ internal fun DateSelectionDialog(
     today: LocalDate,
     currentDate: () -> LocalDate,
     onDismiss: () -> Unit,
+    @StringRes titleRes: Int? = null,
+    @StringRes confirmRes: Int = R.string.confirm_date,
     onConfirm: (LocalDate) -> Unit,
 ) {
     val latestToday = rememberUpdatedState(today)
@@ -65,13 +71,24 @@ internal fun DateSelectionDialog(
                     }
                 },
                 enabled = candidate != null && candidate.year >= 1 && !candidate.isAfter(today),
-            ) { Text(stringResource(R.string.confirm_date)) }
+            ) { Text(stringResource(confirmRes)) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
         },
     ) {
-        DatePicker(state = state, dateFormatter = formatter)
+        DatePicker(
+            state = state,
+            dateFormatter = formatter,
+            title = {
+                val padding = Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp)
+                if (titleRes == null) {
+                    DatePickerDefaults.DatePickerTitle(state.displayMode, modifier = padding)
+                } else {
+                    Text(stringResource(titleRes), modifier = padding)
+                }
+            },
+        )
     }
 }
 

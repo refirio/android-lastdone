@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -254,6 +255,7 @@ class HomeNavigationTest {
         enterField("アイコン（任意）", "🇯🇵")
         clickFormControl("最初の実施日を記録する")
         clickFormControl("2024年3月9日")
+        awaitText("選択")
 
         calendarDay(LocalDate.of(2024, 3, 10)).assertIsNotEnabled()
         calendarDay(LocalDate.of(2024, 3, 7)).performClick()
@@ -577,6 +579,7 @@ class HomeNavigationTest {
         openDetail("指定日の記録")
 
         clickFormControl("日付を指定して追加")
+        awaitText("実施日を追加")
         calendarDay(today).assertIsSelected()
         calendarDay(today.plusDays(1)).assertIsNotEnabled()
         calendarDay(today.minusDays(2)).performClick()
@@ -586,17 +589,17 @@ class HomeNavigationTest {
         clickFormControl("日付を指定して追加")
         calendarDay(today).assertIsSelected()
         calendarDay(today.minusDays(2)).performClick()
-        compose.onNodeWithText("選択").performClick()
+        compose.onNodeWithText("記録する").performClick()
         awaitText("最終実施日 2024年3月6日")
         compose.onNodeWithText("項目の詳細").assertIsDisplayed()
 
         clickFormControl("日付を指定して追加")
         calendarDay(today).assertIsSelected()
-        compose.onNodeWithText("選択").performClick()
+        compose.onNodeWithText("記録する").performClick()
         awaitText("最終実施日 2024年3月8日")
 
         clickFormControl("日付を指定して追加")
-        compose.onNodeWithText("選択").performClick()
+        compose.onNodeWithText("記録する").performClick()
         awaitText("この日は記録済みです")
         assertEquals(
             listOf(today, today.minusDays(2)),
@@ -616,7 +619,11 @@ class HomeNavigationTest {
         openApp()
         openDetail("日付編集の項目")
 
+        awaitText("日付をタップすると変更・削除できます。")
+        val row = compose.onNodeWithText("2024年3月6日").fetchSemanticsNode()
+        assertEquals("履歴の変更・削除メニューを開く", row.config[SemanticsActions.OnClick].label)
         openHistoryChange("2024年3月6日")
+        awaitText("実施日を変更")
         calendarDay(older.performedAt).assertIsSelected()
         calendarDay(today.plusDays(1)).assertIsNotEnabled()
         calendarDay(today).performClick()
@@ -625,13 +632,13 @@ class HomeNavigationTest {
 
         openHistoryChange("2024年3月6日")
         calendarDay(newer.performedAt).performClick()
-        compose.onNodeWithText("選択").performClick()
+        compose.onNodeWithText("変更する").performClick()
         awaitText("この日は記録済みです")
         assertEquals(listOf(newer, older), runBlocking { repository.observeHistory(item.id).first() })
 
         openHistoryChange("2024年3月6日")
         calendarDay(today).performClick()
-        compose.onNodeWithText("選択").performClick()
+        compose.onNodeWithText("変更する").performClick()
         awaitText("最終実施日 2024年3月8日")
         val first = compose.onNodeWithText("2024年3月8日").fetchSemanticsNode().boundsInRoot.top
         val second = compose.onNodeWithText("2024年3月7日").fetchSemanticsNode().boundsInRoot.top
@@ -657,7 +664,7 @@ class HomeNavigationTest {
 
         openHistoryChange("2024年3月8日")
         calendarDay(original.performedAt).assertIsSelected()
-        compose.onNodeWithText("選択").performClick()
+        compose.onNodeWithText("変更する").performClick()
         awaitText("実施日を保存しました")
         assertEquals(listOf(original), runBlocking { repository.observeHistory(item.id).first() })
     }
@@ -677,14 +684,15 @@ class HomeNavigationTest {
         assertEquals(2, runBlocking { repository.observeHistory(item.id).first().size })
 
         openHistoryDeletion("2024年3月8日")
-        compose.onNodeWithText("削除").performClick()
+        compose.onNodeWithText("履歴を完全に削除").performClick()
         awaitText("最終実施日 2024年3月7日")
         assertEquals(listOf(retained), runBlocking { repository.observeHistory(item.id).first() })
 
         openHistoryDeletion("2024年3月7日")
-        compose.onNodeWithText("削除").performClick()
+        compose.onNodeWithText("履歴を完全に削除").performClick()
         awaitText("未記録")
         compose.onNodeWithText("実施履歴はまだありません。").assertIsDisplayed()
+        compose.onNodeWithText("日付をタップすると変更・削除できます。").assertDoesNotExist()
         assertEquals(item, runBlocking { repository.findActiveItem(item.id) })
         assertTrue(runBlocking { repository.observeHistory(item.id).first() }.isEmpty())
     }
@@ -710,7 +718,7 @@ class HomeNavigationTest {
         openHistoryDeletion("2024年3月8日")
         runBlocking { repository.deleteHistory(history.id).value() }
         compose.runOnIdle { intercept = true }
-        compose.onNodeWithText("削除").performSemanticsAction(SemanticsActions.OnClick) { click ->
+        compose.onNodeWithText("履歴を完全に削除").performSemanticsAction(SemanticsActions.OnClick) { click ->
             click()
             click()
         }
@@ -723,6 +731,7 @@ class HomeNavigationTest {
         }
 
         awaitText("対象の履歴が見つかりません。")
+        compose.onNodeWithText("日付をタップすると変更・削除できます。").assertDoesNotExist()
         assertEquals(item, runBlocking { repository.findActiveItem(item.id) })
         awaitText("未記録")
     }
@@ -878,7 +887,7 @@ class HomeNavigationTest {
             intercept = false
             allowWrite.complete(Unit)
         }
-        awaitText("復元期限が切れています。")
+        awaitText("復元期限を過ぎているため、この項目は復元できません。")
         awaitText("最近削除した項目はありません")
         assertNull(runBlocking { repository.findActiveItem(item.id) })
     }
@@ -1173,7 +1182,8 @@ class HomeNavigationTest {
         awaitText("まだ項目がありません")
         compose.onNodeWithContentDescription("項目を追加").performClick()
         enterField("項目名（必須）", "候補の項目")
-        compose.onNodeWithTag("recent-icon-$astronaut").performScrollTo().performClick()
+        compose.onNodeWithTag("recent-icon-$astronaut").performScrollTo()
+        compose.onNodeWithContentDescription("アイコン ${astronaut}を使う").assertHasClickAction().performClick()
         assertEquals(listOf(flag, astronaut), runBlocking { recentIcons.icons.first() })
         clickFormControl("保存")
         awaitText("最後にいつやった？")
@@ -1305,7 +1315,7 @@ class HomeNavigationTest {
         val formatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale)
         compose.onNodeWithText(secondDay.format(formatter), substring = true).assertIsSelected()
         compose.onNodeWithText(firstDay.format(formatter), substring = true).performClick()
-        compose.onNodeWithText("選択").performClick()
+        compose.onNodeWithText("変更する").performClick()
         awaitText("最終実施日 1年1月1日")
         assertEquals(firstDay, runBlocking { repository.observeHistory(item.id).first().single().performedAt })
     }

@@ -131,10 +131,22 @@ internal fun DetailScreen(
                     if (current.history.isEmpty()) {
                         item { Text(stringResource(R.string.history_empty)) }
                     } else {
+                        item {
+                            Text(
+                                stringResource(R.string.history_actions_hint),
+                                modifier = Modifier.padding(bottom = 8.dp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
                         items(current.history, key = { it.id }) { history ->
                             val date = history.performedAt
                             ListItem(
-                                modifier = Modifier.clickable(enabled = !busy, role = Role.Button) {
+                                modifier = Modifier.clickable(
+                                    enabled = !busy,
+                                    role = Role.Button,
+                                    onClickLabel = stringResource(R.string.history_row_action),
+                                ) {
                                     selectedId = history.id
                                     initialEpochDay = date.toEpochDay()
                                     dialog = HistoryDialog.Actions
@@ -156,7 +168,14 @@ internal fun DetailScreen(
     val dismiss: () -> Unit = { dialog = null }
     if (loaded != null && initial != null && !busy) {
         when (dialog) {
-            HistoryDialog.Add -> DateSelectionDialog(initial, loaded.today, currentDate, dismiss) { date ->
+            HistoryDialog.Add -> DateSelectionDialog(
+                initialDate = initial,
+                today = loaded.today,
+                currentDate = currentDate,
+                onDismiss = dismiss,
+                titleRes = R.string.history_add_date_title,
+                confirmRes = R.string.history_add_date_confirm,
+            ) { date ->
                 dismiss()
                 viewModel.addHistory(date)
             }
@@ -167,7 +186,14 @@ internal fun DetailScreen(
                 onDelete = { dialog = HistoryDialog.Delete },
             )
             HistoryDialog.Change -> if (id != null) {
-                DateSelectionDialog(initial, loaded.today, currentDate, dismiss) { date ->
+                DateSelectionDialog(
+                    initialDate = initial,
+                    today = loaded.today,
+                    currentDate = currentDate,
+                    onDismiss = dismiss,
+                    titleRes = R.string.history_change_date_title,
+                    confirmRes = R.string.history_change_date_confirm,
+                ) { date ->
                     dismiss()
                     viewModel.changeHistoryDate(id, date)
                 }
@@ -184,7 +210,7 @@ internal fun DetailScreen(
                         TextButton(onClick = {
                             dismiss()
                             viewModel.deleteHistory(id)
-                        }) { Text(stringResource(R.string.confirm_delete), color = MaterialTheme.colorScheme.error) }
+                        }) { Text(stringResource(R.string.confirm_delete_history), color = MaterialTheme.colorScheme.error) }
                     },
                 )
             }

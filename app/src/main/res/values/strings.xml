@@ -51,6 +51,13 @@
     <string name="performed_history">実施履歴</string>
     <string name="history_empty">実施履歴はまだありません。</string>
     <string name="add_history_by_date">日付を指定して追加</string>
+    <string name="history_add_date_title">実施日を追加</string>
+    <string name="history_add_date_confirm">記録する</string>
+    <string name="history_change_date_title">実施日を変更</string>
+    <string name="history_change_date_confirm">変更する</string>
+    <string name="history_actions_hint">日付をタップすると変更・削除できます。</string>
+    <string name="history_row_action">履歴の変更・削除メニューを開く</string>
+    <string name="confirm_delete_history">履歴を完全に削除</string>
     <string name="history_change_date">日付を変更</string>
     <string name="history_delete_action">履歴を削除</string>
     <string name="history_delete_question">この履歴を削除しますか？</string>
@@ -76,7 +83,7 @@
     <string name="deleted_item_restored">項目を復元しました</string>
     <string name="deleted_item_permanently_deleted">項目を完全に削除しました</string>
     <string name="deleted_item_stale">削除状態が変わりました。項目を選び直してください。</string>
-    <string name="deleted_item_expired">復元期限が切れています。</string>
+    <string name="deleted_item_expired">復元期限を過ぎているため、この項目は復元できません。</string>
     <string name="deleted_item_unavailable">対象の削除済み項目が見つかりません。</string>
     <string name="deleted_item_restore_failed">項目を復元できませんでした。もう一度お試しください。</string>
     <string name="deleted_item_delete_failed">項目を完全に削除できませんでした。もう一度お試しください。</string>
@@ -86,4 +93,5 @@
     <string name="reorder_list_changed">項目が変わったため、並び順を保存できませんでした。</string>
     <string name="reorder_save_failed">並び順を保存できませんでした。もう一度お試しください。</string>
     <string name="recent_icons">最近使ったアイコン</string>
+    <string name="use_recent_icon">アイコン %1$sを使う</string>
 </resources>

@@ -15,6 +15,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -79,9 +81,16 @@ internal fun ItemFields(
             Text(stringResource(R.string.recent_icons), style = MaterialTheme.typography.labelMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 iconSuggestions.forEach { suggestion ->
+                    val description = stringResource(R.string.use_recent_icon, suggestion)
                     AssistChip(
                         onClick = { onIconChange(suggestion) },
-                        label = { Text(suggestion, style = MaterialTheme.typography.titleMedium) },
+                        label = {
+                            Text(
+                                suggestion,
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.clearAndSetSemantics { contentDescription = description },
+                            )
+                        },
                         enabled = enabled,
                         modifier = Modifier.testTag("recent-icon-$suggestion"),
                     )
