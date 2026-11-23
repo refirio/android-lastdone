@@ -16,6 +16,9 @@ interface ItemDao {
     @Query("SELECT * FROM items WHERE id = :id")
     suspend fun findById(id: String): ItemEntity?
 
+    @Query("SELECT * FROM items WHERE id = :id AND deletedAt IS NULL")
+    fun observeActiveById(id: String): Flow<ItemEntity?>
+
     @Query("SELECT * FROM items WHERE deletedAt IS NULL ORDER BY sortOrder, id")
     fun observeActive(): Flow<List<ItemEntity>>
 

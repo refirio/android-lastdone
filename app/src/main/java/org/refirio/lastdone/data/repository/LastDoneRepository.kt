@@ -35,6 +35,8 @@ class LastDoneRepository(
     suspend fun findActiveItem(id: String): ItemEntity? =
         items.findById(id)?.takeIf { it.deletedAt == null }
 
+    fun observeActiveItem(id: String): Flow<ItemEntity?> = items.observeActiveById(id)
+
     fun observeActiveItems(): Flow<List<ItemEntity>> = items.observeActive()
 
     fun observeActiveItemsWithLatest() = items.observeActiveWithLatest()

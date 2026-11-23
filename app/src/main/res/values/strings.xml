@@ -15,7 +15,6 @@
     <string name="retry_maintenance">整理を再試行</string>
     <string name="retry">再試行</string>
     <string name="last_performed_date">最終実施日 %1$d年%2$d月%3$d日</string>
-    <string name="placeholder_item_id">項目ID %1$s</string>
     <string name="item_name_required">名前（必須）</string>
     <string name="item_icon_optional">アイコン（任意）</string>
     <string name="item_memo_optional">メモ（任意）</string>
@@ -38,4 +37,13 @@
     <string name="confirm_delete">削除</string>
     <string name="item_deleting">削除中…</string>
     <string name="delete_item_error">項目を削除できませんでした。もう一度お試しください。</string>
+    <string name="detail_load_error">項目の詳細を読み込めませんでした。</string>
+    <string name="detail_item_missing">項目が見つかりません。削除された可能性があります。</string>
+    <string name="record_today">今日やった！</string>
+    <string name="recording_today">記録中…</string>
+    <string name="recorded_today">記録しました</string>
+    <string name="today_already_recorded">今日は記録済みです</string>
+    <string name="record_today_error">記録できませんでした。もう一度お試しください。</string>
+    <string name="performed_history">実施履歴</string>
+    <string name="history_empty">実施履歴はまだありません。</string>
 </resources>

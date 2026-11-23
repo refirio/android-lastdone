@@ -2,13 +2,8 @@ package org.refirio.lastdone.ui.navigation
 
 import android.net.Uri
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -20,7 +15,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -34,6 +28,8 @@ import java.time.LocalDate
 import kotlinx.coroutines.flow.StateFlow
 import org.refirio.lastdone.R
 import org.refirio.lastdone.data.repository.LastDoneRepository
+import org.refirio.lastdone.ui.detail.DetailScreen
+import org.refirio.lastdone.ui.detail.DetailViewModel
 import org.refirio.lastdone.ui.home.HomeScreen
 import org.refirio.lastdone.ui.home.HomeViewModel
 import org.refirio.lastdone.ui.item.EditItemScreen
@@ -93,9 +89,14 @@ fun LastDoneNavHost(
             arguments = listOf(navArgument(ITEM_ID) { type = NavType.StringType }),
         ) { entry ->
             val id = requireNotNull(entry.arguments?.getString(ITEM_ID))
-            PlaceholderScreen(R.string.item_detail, back, id) {
-                nav.navigate("$EDIT/${Uri.encode(id)}") { launchSingleTop = true }
-            }
+            val detail: DetailViewModel = viewModel(factory = viewModelFactory {
+                initializer { DetailViewModel(id, loadRepository, dateChanges) }
+            })
+            DetailScreen(
+                viewModel = detail,
+                onBack = back,
+                onEdit = { nav.navigate("$EDIT/${Uri.encode(id)}") { launchSingleTop = true } },
+            )
         }
 
         composable(
@@ -125,8 +126,6 @@ fun LastDoneNavHost(
 private fun PlaceholderScreen(
     @StringRes title: Int,
     onBack: () -> Unit,
-    itemId: String? = null,
-    onEdit: (() -> Unit)? = null,
 ) {
     Scaffold(
         topBar = {
@@ -139,13 +138,5 @@ private fun PlaceholderScreen(
                 },
             )
         },
-    ) { insets ->
-        Column(
-            modifier = Modifier.fillMaxSize().padding(insets).verticalScroll(rememberScrollState()).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            if (itemId != null) Text(stringResource(R.string.placeholder_item_id, itemId))
-            if (onEdit != null) Button(onClick = onEdit) { Text(stringResource(R.string.edit_item)) }
-        }
-    }
+    ) { insets -> Spacer(Modifier.padding(insets)) }
 }

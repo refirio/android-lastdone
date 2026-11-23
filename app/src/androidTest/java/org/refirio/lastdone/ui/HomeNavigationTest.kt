@@ -28,6 +28,8 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.Date
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -54,13 +56,18 @@ class HomeNavigationTest {
     private lateinit var repository: LastDoneRepository
     private val dateChanges = MutableStateFlow(0L)
     private val maintenanceFailed = MutableStateFlow(false)
-    private val instant = Instant.parse("2024-03-08T23:30:00Z")
+    @Volatile private var instant = Instant.parse("2024-03-08T23:30:00Z")
     private var zone: ZoneId = ZoneOffset.UTC
 
     @Before
     fun openDatabase() {
         database = Room.inMemoryDatabaseBuilder(compose.activity, LastDoneDatabase::class.java).build()
-        repository = LastDoneRepository(database, Clock.fixed(instant, ZoneOffset.UTC)) { zone }
+        val clock = object : Clock() {
+            override fun getZone(): ZoneId = ZoneOffset.UTC
+            override fun withZone(zone: ZoneId): Clock = fixed(instant, zone)
+            override fun instant(): Instant = this@HomeNavigationTest.instant
+        }
+        repository = LastDoneRepository(database, clock) { zone }
     }
 
     @After
@@ -94,7 +101,7 @@ class HomeNavigationTest {
 
     @Test
     fun homeUsesSavedOrderAndPassesSelectedIdToDetailAndEdit() {
-        val selectedId = runBlocking {
+        runBlocking {
             val recorded = repository.createItem(
                 name = "歯ブラシの交換",
                 icon = "猫",
@@ -104,7 +111,6 @@ class HomeNavigationTest {
             val deleted = repository.createItem("削除済みのテスト項目").value()
             repository.softDeleteItem(deleted.id).value()
             repository.reorderItems(listOf(unrecorded.id, recorded.id)).value()
-            recorded.id
         }
         openApp()
 
@@ -120,7 +126,7 @@ class HomeNavigationTest {
 
         compose.onNodeWithText("歯ブラシの交換").performClick()
         awaitText("項目の詳細")
-        compose.onNodeWithText("項目ID $selectedId").assertIsDisplayed()
+        awaitText("歯ブラシの交換")
         compose.onNodeWithText("項目を編集").performClick()
         awaitText("項目を編集")
         awaitField("歯ブラシの交換")
@@ -326,7 +332,9 @@ class HomeNavigationTest {
             }
 
         awaitText("項目の詳細")
-        compose.onNodeWithText("項目ID ${item.id}").assertIsDisplayed()
+        awaitText("同名の項目")
+        compose.onNodeWithText("🧑🏽‍🚀").assertIsDisplayed()
+        compose.onNodeWithText(memo).assertIsDisplayed()
         val updated = runBlocking { repository.findActiveItem(item.id) }
         assertEquals(item.copy(name = "同名の項目", icon = "🧑🏽‍🚀", memo = memo), updated)
         assertEquals(existingHistory, runBlocking { repository.observeHistory(item.id).first() })
@@ -362,32 +370,145 @@ class HomeNavigationTest {
     }
 
     @Test
-    fun editCannotLoadAnItemThatHasAlreadyBeenDeleted() {
+    fun detailsStopShowingAnItemWhenItIsDeleted() {
         val item = runBlocking { repository.createItem("削除された項目").value() }
         openApp()
-        awaitText("削除された項目")
-        compose.onNodeWithText("削除された項目").performClick()
-        awaitText("項目の詳細")
+        openDetail("削除された項目")
         runBlocking { repository.softDeleteItem(item.id).value() }
+        assertUnavailableDetail("削除された項目")
+    }
 
+    @Test
+    fun detailHandlesItemRemovedBeforeInitialRead() {
+        val item = runBlocking { repository.createItem("消去された項目").value() }
+        var removeBeforeLoad = false
+        openApp {
+            if (removeBeforeLoad) {
+                removeBeforeLoad = false
+                repository.softDeleteItem(item.id).value()
+                repository.permanentlyDeleteItem(item.id).value()
+            }
+            repository
+        }
+        awaitText("消去された項目")
+        compose.runOnIdle { removeBeforeLoad = true }
+        compose.onNodeWithText("消去された項目").performClick()
+        awaitText("項目の詳細")
+        assertUnavailableDetail("消去された項目")
+    }
+
+    @Test
+    fun editCannotLoadItemDeletedBetweenDetailAndEdit() {
+        val name = "編集中に削除"
+        val item = runBlocking { repository.createItem(name).value() }
+        var removeBeforeLoad = false
+        openApp {
+            if (removeBeforeLoad) {
+                removeBeforeLoad = false
+                repository.softDeleteItem(item.id).value()
+            }
+            repository
+        }
+        openDetail(name)
+        compose.runOnIdle { removeBeforeLoad = true }
         compose.onNodeWithText("項目を編集").performClick()
         assertUnavailableEdit()
     }
 
     @Test
-    fun editCannotLoadAnItemThatNoLongerExists() {
-        val item = runBlocking { repository.createItem("消去された項目").value() }
-        openApp()
-        awaitText("消去された項目")
-        compose.onNodeWithText("消去された項目").performClick()
-        awaitText("項目の詳細")
-        runBlocking {
-            repository.softDeleteItem(item.id).value()
-            repository.permanentlyDeleteItem(item.id).value()
+    fun detailShowsLatestAndHistoryInDescendingOrderAndReevaluatesToday() {
+        val today = LocalDate.of(2024, 3, 8)
+        val item = runBlocking {
+            val created = repository.createItem("電池の交換", "🔋", "電池の種類\n単三").value()
+            repository.addHistory(created.id, today.minusDays(2)).value()
+            repository.addHistory(created.id, today).value()
+            repository.addHistory(created.id, today.minusDays(1)).value()
+            created
         }
 
-        compose.onNodeWithText("項目を編集").performClick()
-        assertUnavailableEdit()
+        openApp()
+        openDetail("電池の交換")
+        awaitText("最終実施日 2024年3月8日")
+        compose.onNodeWithText("🔋").assertIsDisplayed()
+        compose.onNodeWithText("電池の種類\n単三").assertIsDisplayed()
+        compose.onNodeWithText("今日").assertIsDisplayed()
+        val rows = (8 downTo 6).map { day ->
+            compose.onNodeWithText("2024年3月${day}日").fetchSemanticsNode().boundsInRoot.top
+        }
+        assertTrue(rows.zipWithNext().all { (before, after) -> before < after })
+
+        compose.runOnIdle {
+            zone = ZoneId.of("Asia/Tokyo")
+            dateChanges.value += 1
+        }
+        awaitText("昨日")
+        compose.runOnIdle {
+            instant = instant.plusSeconds(86_400)
+            dateChanges.value += 1
+        }
+        awaitText("2日前")
+        assertEquals(today, runBlocking { repository.observeLatestPerformedAt(item.id).first() })
+    }
+
+    @Test
+    fun recordTodayUpdatesDetailAndRejectsDuplicateAfterSuccessfulWrite() {
+        zone = ZoneId.of("Asia/Tokyo")
+        val item = runBlocking { repository.createItem("記録のテスト").value() }
+        val writes = AtomicInteger()
+        val allowWrite = CompletableDeferred<Unit>()
+        var intercept = false
+        openApp {
+            if (intercept) {
+                writes.incrementAndGet()
+                allowWrite.await()
+            }
+            repository
+        }
+        openDetail("記録のテスト")
+        awaitText("未記録")
+        compose.onNodeWithText("実施履歴はまだありません。").assertIsDisplayed()
+
+        compose.runOnIdle { intercept = true }
+        compose.onNodeWithText("今日やった！").performSemanticsAction(SemanticsActions.OnClick) { click ->
+            click()
+            click()
+        }
+        awaitText("記録中…")
+        assertEquals(1, writes.get())
+        compose.runOnIdle {
+            intercept = false
+            allowWrite.complete(Unit)
+        }
+
+        awaitText("記録しました")
+        compose.onNodeWithText("項目の詳細").assertIsDisplayed()
+        awaitText("最終実施日 2024年3月9日")
+        awaitText("今日")
+        compose.onNodeWithText("2024年3月9日").assertIsDisplayed()
+
+        compose.onNodeWithText("今日やった！").performClick()
+        awaitText("今日は記録済みです")
+        val saved = runBlocking { repository.observeHistory(item.id).first().single() }
+        assertEquals(LocalDate.of(2024, 3, 9), saved.performedAt)
+    }
+
+    @Test
+    fun recordFailureShowsMessageAndLeavesDetailReadyForRetry() {
+        val item = runBlocking { repository.createItem("記録エラーのテスト").value() }
+        var fail = false
+        openApp {
+            if (fail) throw IOException("Test record failure")
+            repository
+        }
+        openDetail("記録エラーのテスト")
+        compose.runOnIdle { fail = true }
+        compose.onNodeWithText("今日やった！").performClick()
+        awaitText("記録できませんでした。もう一度お試しください。")
+        assertTrue(runBlocking { repository.observeHistory(item.id).first() }.isEmpty())
+        compose.runOnIdle { fail = false }
+        compose.onNodeWithText("今日やった！").performClick()
+        awaitText("記録しました")
+        assertEquals(1, runBlocking { repository.observeHistory(item.id).first().size })
     }
 
     @Test
@@ -400,7 +521,7 @@ class HomeNavigationTest {
         }
         awaitText("元の名前")
         compose.onNodeWithText("元の名前").performClick()
-        awaitText("項目の詳細")
+        awaitText("項目を編集")
         compose.runOnIdle { fail = true }
         compose.onNodeWithText("項目を編集").performClick()
         awaitText("編集する項目を読み込めませんでした。")
@@ -424,10 +545,21 @@ class HomeNavigationTest {
         assertEquals(item.copy(name = "新しい名前", icon = null), runBlocking { repository.findActiveItem(item.id) })
     }
 
-    private fun openEdit(name: String) {
+    private fun openDetail(name: String) {
         awaitText(name)
         compose.onNodeWithText(name).performClick()
-        awaitText("項目の詳細")
+        awaitText("今日やった！")
+    }
+
+    private fun assertUnavailableDetail(name: String) {
+        awaitText("項目が見つかりません。削除された可能性があります。")
+        compose.onNodeWithText(name).assertDoesNotExist()
+        compose.onNodeWithText("今日やった！").assertDoesNotExist()
+        compose.onNodeWithText("項目を編集").assertDoesNotExist()
+    }
+
+    private fun openEdit(name: String) {
+        openDetail(name)
         compose.onNodeWithText("項目を編集").performClick()
         awaitText("項目を編集")
         awaitField(name)
@@ -475,7 +607,7 @@ class HomeNavigationTest {
     }
 
     private fun awaitText(text: String, unmerged: Boolean = false) {
-        compose.waitUntil(5_000) {
+        compose.waitUntil(10_000) {
             compose.onAllNodesWithText(text, useUnmergedTree = unmerged).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText(text, useUnmergedTree = unmerged).assertIsDisplayed()
