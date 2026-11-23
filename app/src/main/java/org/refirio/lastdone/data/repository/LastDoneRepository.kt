@@ -19,6 +19,7 @@ import org.refirio.lastdone.data.local.room.LastDoneDatabase
 import org.refirio.lastdone.data.repository.OperationResult.Failure
 import org.refirio.lastdone.data.repository.OperationResult.Success
 import org.refirio.lastdone.domain.rules.RESTORE_PERIOD
+import org.refirio.lastdone.domain.rules.isValidItemIcon
 import org.refirio.lastdone.domain.rules.restoreDeadline
 
 class LastDoneRepository(
@@ -66,6 +67,7 @@ class LastDoneRepository(
     ): OperationResult<ItemEntity> = database.withTransaction {
         val trimmedName = name.trim()
         if (trimmedName.isEmpty()) return@withTransaction Failure.BlankName
+        if (!isValidItemIcon(icon)) return@withTransaction Failure.InvalidIcon
         val now = clock.instant()
         if (firstPerformedAt != null && firstPerformedAt.isAfter(localDate(now))) {
             return@withTransaction Failure.FutureDate
@@ -91,6 +93,7 @@ class LastDoneRepository(
         database.withTransaction {
             val trimmedName = name.trim()
             if (trimmedName.isEmpty()) return@withTransaction Failure.BlankName
+            if (!isValidItemIcon(icon)) return@withTransaction Failure.InvalidIcon
             val item = items.findById(id) ?: return@withTransaction Failure.NotFound
             if (item.deletedAt != null) return@withTransaction Failure.InvalidItemState
             items.update(item.copy(name = trimmedName, icon = icon?.takeUnless { it.isBlank() }, memo = memo))

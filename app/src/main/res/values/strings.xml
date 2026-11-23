@@ -16,4 +16,17 @@
     <string name="retry">再試行</string>
     <string name="last_performed_date">最終実施日 %1$d年%2$d月%3$d日</string>
     <string name="placeholder_item_id">項目ID %1$s</string>
+    <string name="item_name_required">名前（必須）</string>
+    <string name="item_icon_optional">アイコン（任意）</string>
+    <string name="item_memo_optional">メモ（任意）</string>
+    <string name="first_performed_date">初回実施日</string>
+    <string name="calendar_date">%1$d年%2$d月%3$d日</string>
+    <string name="item_name_error">名前を入力してください。</string>
+    <string name="item_icon_error">アイコンは1文字で入力してください。</string>
+    <string name="first_performed_date_error">未来の日付は指定できません。</string>
+    <string name="item_save_error">項目を保存できませんでした。もう一度お試しください。</string>
+    <string name="item_saving">保存中…</string>
+    <string name="save">保存</string>
+    <string name="confirm_date">選択</string>
+    <string name="cancel">キャンセル</string>
 </resources>

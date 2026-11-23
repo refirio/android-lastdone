@@ -81,6 +81,20 @@ class LastDoneRepositoryTest {
     }
 
     @Test
+    fun invalidGraphemeInputCannotBeStoredOnCreationOrEdit() = runTest {
+        assertEquals(Failure.InvalidIcon, repository.createItem("Item", icon = "猫A"))
+        assertTrue(repository.observeActiveItems().first().isEmpty())
+
+        val item = repository.createItem("Item", icon = "🧑🏽‍🚀").value()
+        assertEquals("🧑🏽‍🚀", item.icon)
+        assertEquals(Failure.InvalidIcon, repository.editItem(item.id, "Edited", "😀😀", null))
+        assertEquals(item, repository.observeActiveItems().first().single())
+
+        repository.editItem(item.id, "Item", "　 ", null).value()
+        assertNull(repository.observeActiveItems().first().single().icon)
+    }
+
+    @Test
     fun historyValidationAndLatestDateFollowChanges() = runTest {
         val today = repository.today()
         val oldDay = today.minusDays(2)

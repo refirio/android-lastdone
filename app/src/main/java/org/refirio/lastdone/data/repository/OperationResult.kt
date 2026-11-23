@@ -5,6 +5,7 @@ sealed interface OperationResult<out T> {
 
     enum class Failure : OperationResult<Nothing> {
         BlankName,
+        InvalidIcon,
         FutureDate,
         DuplicateHistory,
         RestoreExpired,

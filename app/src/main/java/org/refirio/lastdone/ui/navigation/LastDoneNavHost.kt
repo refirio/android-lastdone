@@ -30,11 +30,14 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import java.time.LocalDate
 import kotlinx.coroutines.flow.StateFlow
 import org.refirio.lastdone.R
 import org.refirio.lastdone.data.repository.LastDoneRepository
 import org.refirio.lastdone.ui.home.HomeScreen
 import org.refirio.lastdone.ui.home.HomeViewModel
+import org.refirio.lastdone.ui.item.NewItemScreen
+import org.refirio.lastdone.ui.item.NewItemViewModel
 
 private const val HOME = "home"
 private const val ADD = "add"
@@ -49,6 +52,7 @@ fun LastDoneNavHost(
     dateChanges: StateFlow<Long>,
     maintenanceFailed: StateFlow<Boolean>,
     retryMaintenance: () -> Unit,
+    currentDate: () -> LocalDate = { LocalDate.now() },
 ) {
     val nav = rememberNavController()
     val back: () -> Unit = { nav.popBackStack() }
@@ -71,7 +75,16 @@ fun LastDoneNavHost(
             )
         }
 
-        composable(ADD) { PlaceholderScreen(R.string.add_item, back) }
+        composable(ADD) { entry ->
+            val form: NewItemViewModel = viewModel(factory = viewModelFactory {
+                initializer { NewItemViewModel(loadRepository, dateChanges, currentDate) }
+            })
+            NewItemScreen(
+                viewModel = form,
+                onBack = back,
+                onSaved = { if (nav.currentBackStackEntry == entry) back() },
+            )
+        }
 
         composable(
             "$DETAIL/{$ITEM_ID}",

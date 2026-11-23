@@ -1,7 +1,18 @@
 package org.refirio.lastdone.ui
 
+import android.icu.text.DateFormat
+import android.icu.text.DisplayContext
+import android.icu.util.TimeZone
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -13,12 +24,16 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.IOException
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
+import java.util.Date
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -159,13 +174,146 @@ class HomeNavigationTest {
         compose.onNodeWithText("復元期限が切れた項目を整理できませんでした。").assertDoesNotExist()
     }
 
+    @Test
+    fun newItemValidatesAndSavesOneRowAtTheEndAfterRepeatedSubmit() {
+        val original = runBlocking { repository.createItem("同名の項目", icon = "猫").value() }
+        openApp()
+        awaitText("同名の項目")
+        compose.onNodeWithContentDescription("新規登録").performClick()
+
+        clickFormControl("保存")
+        awaitText("名前を入力してください。")
+        enterField("名前（必須）", "　  ")
+        clickFormControl("保存")
+        awaitText("名前を入力してください。")
+
+        enterField("名前（必須）", "  同名の項目　")
+        enterField("アイコン（任意）", "猫A")
+        clickFormControl("保存")
+        awaitText("アイコンは1文字で入力してください。")
+        enterField("アイコン（任意）", "　 ")
+        val memo = "  一行目\n二行目  "
+        enterField("メモ（任意）", memo)
+
+        compose.onNodeWithText("保存").performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick) { click ->
+                click()
+                click()
+            }
+        awaitText("最後にいつやった？")
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText("同名の項目").fetchSemanticsNodes().size == 2
+        }
+
+        val saved = runBlocking { repository.observeActiveItems().first() }
+        assertEquals(original.id, saved.first().id)
+        assertEquals(2, saved.size)
+        val newItem = saved.last()
+        assertEquals("同名の項目", newItem.name)
+        assertEquals(memo, newItem.memo)
+        assertNull(newItem.icon)
+        assertTrue(runBlocking { repository.observeHistory(newItem.id).first() }.isEmpty())
+    }
+
+    @Test
+    fun firstDateStartsTodayAndCalendarCancelPreservesPreviouslySelectedDay() {
+        zone = ZoneId.of("Asia/Tokyo")
+        openApp()
+        awaitText("まだ項目がありません")
+        compose.onNodeWithContentDescription("新規登録").performClick()
+        enterField("名前（必須）", "初回日あり")
+        enterField("アイコン（任意）", "🇯🇵")
+        clickFormControl("初回実施日")
+        clickFormControl("2024年3月9日")
+
+        calendarDay(LocalDate.of(2024, 3, 10)).assertIsNotEnabled()
+        calendarDay(LocalDate.of(2024, 3, 7)).performClick()
+        compose.onNodeWithText("選択").performClick()
+        clickFormControl("2024年3月7日")
+        calendarDay(LocalDate.of(2024, 3, 8)).performClick()
+        compose.onNodeWithText("キャンセル").performClick()
+        compose.onNodeWithText("2024年3月7日").performScrollTo().assertIsDisplayed()
+        clickFormControl("保存")
+
+        awaitText("初回日あり")
+        val item = runBlocking { repository.observeActiveItems().first().single() }
+        assertEquals("🇯🇵", item.icon)
+        val history = runBlocking { repository.observeHistory(item.id).first().single() }
+        assertEquals(LocalDate.of(2024, 3, 7), history.performedAt)
+    }
+
+    @Test
+    fun removingFirstDateAfterTimezoneChangeSavesWithoutHistory() {
+        zone = ZoneId.of("Asia/Tokyo")
+        openApp()
+        awaitText("まだ項目がありません")
+        compose.onNodeWithContentDescription("新規登録").performClick()
+        enterField("名前（必須）", "初回日なし")
+        clickFormControl("初回実施日")
+
+        compose.runOnIdle {
+            zone = ZoneOffset.UTC
+            dateChanges.value += 1
+        }
+        clickFormControl("保存")
+        awaitText("未来の日付は指定できません。")
+        assertTrue(runBlocking { repository.observeActiveItems().first() }.isEmpty())
+
+        clickFormControl("初回実施日")
+        clickFormControl("保存")
+        awaitText("初回日なし")
+        val item = runBlocking { repository.observeActiveItems().first().single() }
+        assertTrue(runBlocking { repository.observeHistory(item.id).first() }.isEmpty())
+    }
+
+    @Test
+    fun saveFailureKeepsTheDraftAndAllowsRetry() {
+        var fail = false
+        openApp {
+            if (fail) throw IOException("Test failed save")
+            repository
+        }
+        awaitText("まだ項目がありません")
+        compose.onNodeWithContentDescription("新規登録").performClick()
+        enterField("名前（必須）", "再試行する項目")
+        enterField("メモ（任意）", "  残すメモ  ")
+        compose.runOnIdle { fail = true }
+
+        clickFormControl("保存")
+        awaitText("項目を保存できませんでした。もう一度お試しください。")
+        assertTrue(runBlocking { repository.observeActiveItems().first() }.isEmpty())
+        compose.runOnIdle { fail = false }
+
+        clickFormControl("保存")
+        awaitText("再試行する項目")
+        assertEquals("  残すメモ  ", runBlocking { repository.observeActiveItems().first().single() }.memo)
+    }
+
+    private fun calendarDay(date: LocalDate): SemanticsNodeInteraction {
+        val locale = compose.activity.resources.configuration.locales[0]
+        val formatter = DateFormat.getInstanceForSkeleton("yMMMMEEEEd", locale).apply {
+            setContext(DisplayContext.CAPITALIZATION_FOR_STANDALONE)
+            timeZone = TimeZone.GMT_ZONE
+        }
+        val label = formatter.format(Date.from(date.atStartOfDay(ZoneOffset.UTC).toInstant()))
+        return compose.onNodeWithText(label, substring = true)
+    }
+
+    private fun enterField(label: String, value: String) {
+        compose.onNode(hasText(label) and hasSetTextAction()).performScrollTo().performTextReplacement(value)
+    }
+
+    private fun clickFormControl(text: String) {
+        compose.onNodeWithText(text).performScrollTo().performClick()
+    }
+
     private fun openApp(
         retryMaintenance: () -> Unit = {},
         loadRepository: suspend () -> LastDoneRepository = { repository },
     ) {
         compose.setContent {
             LastDoneTheme {
-                LastDoneNavHost(loadRepository, dateChanges, maintenanceFailed, retryMaintenance)
+                LastDoneNavHost(loadRepository, dateChanges, maintenanceFailed, retryMaintenance, currentDate = repository::today)
             }
         }
     }

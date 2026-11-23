@@ -59,6 +59,7 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.room.runtime)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.icu4j)
     ksp(libs.androidx.room.compiler)
 
     testImplementation(libs.junit)
