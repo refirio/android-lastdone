@@ -6,6 +6,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.refirio.lastdone.ui.components.PastAndPresentDates
+import org.refirio.lastdone.ui.components.toPickerDate
+import org.refirio.lastdone.ui.components.toPickerMillis
 
 class FirstDateSelectionTest {
     @Test

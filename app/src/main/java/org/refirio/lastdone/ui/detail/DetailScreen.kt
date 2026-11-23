@@ -1,5 +1,6 @@
 package org.refirio.lastdone.ui.detail
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -16,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -25,28 +28,46 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.time.LocalDate
+import kotlinx.coroutines.flow.collectLatest
 import org.refirio.lastdone.R
+import org.refirio.lastdone.ui.components.DateSelectionDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DetailScreen(viewModel: DetailViewModel, onBack: () -> Unit, onEdit: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val recording by viewModel.recording.collectAsStateWithLifecycle()
+    val writing by viewModel.writing.collectAsStateWithLifecycle()
+    val busy = writing != null
+    var dialog by rememberSaveable { mutableStateOf<HistoryDialog?>(null) }
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var initialEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalResources.current
     LaunchedEffect(viewModel, resources) {
-        viewModel.messages.collect { message ->
+        viewModel.messages.collectLatest { message ->
             val label = when (message) {
                 DetailMessage.Recorded -> R.string.recorded_today
                 DetailMessage.Duplicate -> R.string.today_already_recorded
                 DetailMessage.RecordFailed -> R.string.record_today_error
+                DetailMessage.DuplicateDate -> R.string.history_duplicate_date
+                DetailMessage.DateSaved -> R.string.history_date_saved
+                DetailMessage.DateSaveFailed -> R.string.history_date_save_failed
+                DetailMessage.HistoryDeleted -> R.string.history_deleted
+                DetailMessage.HistoryDeleteFailed -> R.string.history_delete_failed
+                DetailMessage.HistoryMissing -> R.string.history_missing
+                DetailMessage.FutureDate -> R.string.first_performed_date_error
             }
             snackbar.showSnackbar(resources.getString(label))
         }
@@ -63,7 +84,7 @@ internal fun DetailScreen(viewModel: DetailViewModel, onBack: () -> Unit, onEdit
                 },
                 actions = {
                     if (state is DetailUiState.Loaded) {
-                        TextButton(onClick = onEdit, enabled = !recording) {
+                        TextButton(onClick = onEdit, enabled = !busy) {
                             Text(stringResource(R.string.edit_item))
                         }
                     }
@@ -88,7 +109,13 @@ internal fun DetailScreen(viewModel: DetailViewModel, onBack: () -> Unit, onEdit
                     Text(stringResource(R.string.detail_item_missing))
                 }
                 is DetailUiState.Loaded -> {
-                    item { DetailSummary(current, recording, viewModel::recordToday) }
+                    item {
+                        DetailSummary(current, writing, viewModel::recordToday) {
+                            initialEpochDay = current.today.toEpochDay()
+                            selectedId = null
+                            dialog = HistoryDialog.Add
+                        }
+                    }
                     item {
                         Text(
                             stringResource(R.string.performed_history),
@@ -102,6 +129,11 @@ internal fun DetailScreen(viewModel: DetailViewModel, onBack: () -> Unit, onEdit
                         items(current.history, key = { it.id }) { history ->
                             val date = history.performedAt
                             ListItem(
+                                modifier = Modifier.clickable(enabled = !busy, role = Role.Button) {
+                                    selectedId = history.id
+                                    initialEpochDay = date.toEpochDay()
+                                    dialog = HistoryDialog.Actions
+                                },
                                 headlineContent = {
                                     Text(stringResource(R.string.calendar_date, date.year, date.monthValue, date.dayOfMonth))
                                 },
@@ -113,10 +145,82 @@ internal fun DetailScreen(viewModel: DetailViewModel, onBack: () -> Unit, onEdit
             }
         }
     }
+    val loaded = state as? DetailUiState.Loaded
+    val initial = initialEpochDay?.let(LocalDate::ofEpochDay)
+    val id = selectedId
+    val dismiss: () -> Unit = { dialog = null }
+    if (loaded != null && initial != null && !busy) {
+        when (dialog) {
+            HistoryDialog.Add -> DateSelectionDialog(initial, loaded.today, dismiss) { date ->
+                dismiss()
+                viewModel.addHistory(date)
+            }
+            HistoryDialog.Actions -> HistoryActionsDialog(
+                date = initial,
+                onDismiss = dismiss,
+                onChange = { dialog = HistoryDialog.Change },
+                onDelete = { dialog = HistoryDialog.Delete },
+            )
+            HistoryDialog.Change -> if (id != null) {
+                DateSelectionDialog(initial, loaded.today, dismiss) { date ->
+                    dismiss()
+                    viewModel.changeHistoryDate(id, date)
+                }
+            }
+            HistoryDialog.Delete -> if (id != null) {
+                AlertDialog(
+                    onDismissRequest = dismiss,
+                    title = { Text(stringResource(R.string.history_delete_question)) },
+                    text = { Text(stringResource(R.string.history_delete_explanation)) },
+                    dismissButton = {
+                        TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            dismiss()
+                            viewModel.deleteHistory(id)
+                        }) { Text(stringResource(R.string.confirm_delete), color = MaterialTheme.colorScheme.error) }
+                    },
+                )
+            }
+            null -> Unit
+        }
+    }
+}
+
+private enum class HistoryDialog { Add, Actions, Change, Delete }
+
+@Composable
+private fun HistoryActionsDialog(
+    date: LocalDate,
+    onDismiss: () -> Unit,
+    onChange: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.calendar_date, date.year, date.monthValue, date.dayOfMonth)) },
+        text = {
+            Column {
+                TextButton(onClick = onChange) { Text(stringResource(R.string.history_change_date)) }
+                TextButton(onClick = onDelete) {
+                    Text(stringResource(R.string.history_delete_action), color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
 }
 
 @Composable
-private fun DetailSummary(state: DetailUiState.Loaded, recording: Boolean, onRecord: () -> Unit) {
+private fun DetailSummary(
+    state: DetailUiState.Loaded,
+    writing: HistoryWrite?,
+    onRecord: () -> Unit,
+    onAddDate: () -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ListItem(
             headlineContent = { Text(state.item.name, style = MaterialTheme.typography.headlineSmall) },
@@ -131,8 +235,11 @@ private fun DetailSummary(state: DetailUiState.Loaded, recording: Boolean, onRec
             Text(stringResource(R.string.last_performed_date, date.year, date.monthValue, date.dayOfMonth))
         }
         Text(state.relativeDate)
-        Button(onClick = onRecord, enabled = !recording, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(if (recording) R.string.recording_today else R.string.record_today))
+        Button(onClick = onRecord, enabled = writing == null, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(if (writing == HistoryWrite.Today) R.string.recording_today else R.string.record_today))
+        }
+        OutlinedButton(onClick = onAddDate, enabled = writing == null, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.add_history_by_date))
         }
     }
 }

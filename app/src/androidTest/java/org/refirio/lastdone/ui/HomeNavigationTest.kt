@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -543,6 +544,175 @@ class HomeNavigationTest {
         clickFormControl("保存")
         awaitText("項目の詳細")
         assertEquals(item.copy(name = "新しい名前", icon = null), runBlocking { repository.findActiveItem(item.id) })
+    }
+
+    @Test
+    fun datedHistoryStartsTodayAndSupportsCancelPastTodayAndDuplicate() {
+        val item = runBlocking { repository.createItem("指定日の記録").value() }
+        val today = repository.today()
+        openApp()
+        openDetail("指定日の記録")
+
+        clickFormControl("日付を指定して追加")
+        calendarDay(today).assertIsSelected()
+        calendarDay(today.plusDays(1)).assertIsNotEnabled()
+        calendarDay(today.minusDays(2)).performClick()
+        compose.onNodeWithText("キャンセル").performClick()
+        assertTrue(runBlocking { repository.observeHistory(item.id).first() }.isEmpty())
+
+        clickFormControl("日付を指定して追加")
+        calendarDay(today).assertIsSelected()
+        calendarDay(today.minusDays(2)).performClick()
+        compose.onNodeWithText("選択").performClick()
+        awaitText("最終実施日 2024年3月6日")
+        compose.onNodeWithText("項目の詳細").assertIsDisplayed()
+
+        clickFormControl("日付を指定して追加")
+        calendarDay(today).assertIsSelected()
+        compose.onNodeWithText("選択").performClick()
+        awaitText("最終実施日 2024年3月8日")
+
+        clickFormControl("日付を指定して追加")
+        compose.onNodeWithText("選択").performClick()
+        awaitText("この日は記録済みです")
+        assertEquals(
+            listOf(today, today.minusDays(2)),
+            runBlocking { repository.observeHistory(item.id).first().map { it.performedAt } },
+        )
+    }
+
+    @Test
+    fun editingHistoryKeepsIdentityAndReordersAfterChange() {
+        val today = repository.today()
+        val (item, older, newer) = runBlocking {
+            val item = repository.createItem("日付編集の項目").value()
+            val older = repository.addHistory(item.id, today.minusDays(2)).value()
+            val newer = repository.addHistory(item.id, today.minusDays(1)).value()
+            Triple(item, older, newer)
+        }
+        openApp()
+        openDetail("日付編集の項目")
+
+        openHistoryChange("2024年3月6日")
+        calendarDay(older.performedAt).assertIsSelected()
+        calendarDay(today.plusDays(1)).assertIsNotEnabled()
+        calendarDay(today).performClick()
+        compose.onNodeWithText("キャンセル").performClick()
+        assertEquals(listOf(newer, older), runBlocking { repository.observeHistory(item.id).first() })
+
+        openHistoryChange("2024年3月6日")
+        calendarDay(newer.performedAt).performClick()
+        compose.onNodeWithText("選択").performClick()
+        awaitText("この日は記録済みです")
+        assertEquals(listOf(newer, older), runBlocking { repository.observeHistory(item.id).first() })
+
+        openHistoryChange("2024年3月6日")
+        calendarDay(today).performClick()
+        compose.onNodeWithText("選択").performClick()
+        awaitText("最終実施日 2024年3月8日")
+        val first = compose.onNodeWithText("2024年3月8日").fetchSemanticsNode().boundsInRoot.top
+        val second = compose.onNodeWithText("2024年3月7日").fetchSemanticsNode().boundsInRoot.top
+        assertTrue(first < second)
+        assertEquals(
+            listOf(older.copy(performedAt = today), newer),
+            runBlocking { repository.observeHistory(item.id).first() },
+        )
+    }
+
+    @Test
+    fun confirmingUnchangedHistoryDoesNotWriteToTheDatabase() {
+        val item = runBlocking { repository.createItem("変更なし", firstPerformedAt = repository.today()).value() }
+        val original = runBlocking { repository.observeHistory(item.id).first().single() }
+        database.openHelper.writableDatabase.execSQL(
+            """
+            CREATE TRIGGER reject_history_update BEFORE UPDATE ON histories
+            BEGIN SELECT RAISE(ABORT, 'unexpected history update'); END
+            """.trimIndent(),
+        )
+        openApp()
+        openDetail("変更なし")
+
+        openHistoryChange("2024年3月8日")
+        calendarDay(original.performedAt).assertIsSelected()
+        compose.onNodeWithText("選択").performClick()
+        awaitText("実施日を保存しました")
+        assertEquals(listOf(original), runBlocking { repository.observeHistory(item.id).first() })
+    }
+
+    @Test
+    fun historyDeletionNeedsConfirmationAndKeepsItemAndOtherHistory() {
+        val today = repository.today()
+        val (item, retained) = runBlocking {
+            val item = repository.createItem("履歴削除の項目", firstPerformedAt = today).value()
+            item to repository.addHistory(item.id, today.minusDays(1)).value()
+        }
+        openApp()
+        openDetail("履歴削除の項目")
+
+        openHistoryDeletion("2024年3月8日")
+        compose.onNodeWithText("キャンセル").performClick()
+        assertEquals(2, runBlocking { repository.observeHistory(item.id).first().size })
+
+        openHistoryDeletion("2024年3月8日")
+        compose.onNodeWithText("削除").performClick()
+        awaitText("最終実施日 2024年3月7日")
+        assertEquals(listOf(retained), runBlocking { repository.observeHistory(item.id).first() })
+
+        openHistoryDeletion("2024年3月7日")
+        compose.onNodeWithText("削除").performClick()
+        awaitText("未記録")
+        compose.onNodeWithText("実施履歴はまだありません。").assertIsDisplayed()
+        assertEquals(item, runBlocking { repository.findActiveItem(item.id) })
+        assertTrue(runBlocking { repository.observeHistory(item.id).first() }.isEmpty())
+    }
+
+    @Test
+    fun repeatedHistoryDeleteRunsOnceAndHandlesHistoryRemovedDuringConfirmation() {
+        val item = runBlocking {
+            repository.createItem("履歴の消失", firstPerformedAt = repository.today()).value()
+        }
+        val history = runBlocking { repository.observeHistory(item.id).first().single() }
+        val allowWrite = CompletableDeferred<Unit>()
+        val writes = AtomicInteger()
+        var intercept = false
+        openApp {
+            if (intercept) {
+                writes.incrementAndGet()
+                allowWrite.await()
+            }
+            repository
+        }
+
+        openDetail("履歴の消失")
+        openHistoryDeletion("2024年3月8日")
+        runBlocking { repository.deleteHistory(history.id).value() }
+        compose.runOnIdle { intercept = true }
+        compose.onNodeWithText("削除").performSemanticsAction(SemanticsActions.OnClick) { click ->
+            click()
+            click()
+        }
+        compose.waitUntil(5_000) { writes.get() >= 1 }
+        compose.onNodeWithText("日付を指定して追加").assertIsNotEnabled()
+        assertEquals(1, writes.get())
+        compose.runOnIdle {
+            intercept = false
+            allowWrite.complete(Unit)
+        }
+
+        awaitText("対象の履歴が見つかりません。")
+        assertEquals(item, runBlocking { repository.findActiveItem(item.id) })
+        awaitText("未記録")
+    }
+
+    private fun openHistoryChange(row: String) {
+        clickFormControl(row)
+        compose.onNodeWithText("日付を変更").performClick()
+    }
+
+    private fun openHistoryDeletion(row: String) {
+        clickFormControl(row)
+        compose.onNodeWithText("履歴を削除").performClick()
+        awaitText("この履歴を削除しますか？")
     }
 
     private fun openDetail(name: String) {

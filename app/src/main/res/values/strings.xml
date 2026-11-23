@@ -46,4 +46,15 @@
     <string name="record_today_error">記録できませんでした。もう一度お試しください。</string>
     <string name="performed_history">実施履歴</string>
     <string name="history_empty">実施履歴はまだありません。</string>
+    <string name="add_history_by_date">日付を指定して追加</string>
+    <string name="history_change_date">日付を変更</string>
+    <string name="history_delete_action">履歴を削除</string>
+    <string name="history_delete_question">この履歴を削除しますか？</string>
+    <string name="history_delete_explanation">削除した履歴は復元できません。</string>
+    <string name="history_duplicate_date">この日は記録済みです</string>
+    <string name="history_date_saved">実施日を保存しました</string>
+    <string name="history_date_save_failed">実施日を保存できませんでした。もう一度お試しください。</string>
+    <string name="history_deleted">履歴を削除しました</string>
+    <string name="history_delete_failed">履歴を削除できませんでした。もう一度お試しください。</string>
+    <string name="history_missing">対象の履歴が見つかりません。</string>
 </resources>

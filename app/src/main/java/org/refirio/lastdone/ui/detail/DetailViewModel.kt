@@ -35,11 +35,22 @@ internal sealed interface DetailUiState {
         val item: ItemEntity,
         val history: List<HistoryEntity>,
         val latest: LocalDate?,
+        val today: LocalDate,
         val relativeDate: String,
     ) : DetailUiState
 }
 
-internal enum class DetailMessage { Recorded, Duplicate, RecordFailed }
+internal enum class DetailMessage {
+    Recorded, Duplicate, DuplicateDate, RecordFailed, DateSaved, DateSaveFailed,
+    HistoryDeleted, HistoryDeleteFailed, HistoryMissing, FutureDate,
+}
+
+internal enum class HistoryWrite(val success: DetailMessage, val failure: DetailMessage) {
+    Today(DetailMessage.Recorded, DetailMessage.RecordFailed),
+    Add(DetailMessage.Recorded, DetailMessage.RecordFailed),
+    Change(DetailMessage.DateSaved, DetailMessage.DateSaveFailed),
+    Delete(DetailMessage.HistoryDeleted, DetailMessage.HistoryDeleteFailed),
+}
 
 internal class DetailViewModel(
     private val itemId: String,
@@ -47,8 +58,8 @@ internal class DetailViewModel(
     dateChanges: Flow<Long>,
 ) : ViewModel() {
     private val loadAttempts = MutableStateFlow(0L)
-    private val _recording = MutableStateFlow(false)
-    val recording = _recording.asStateFlow()
+    private val _writing = MutableStateFlow<HistoryWrite?>(null)
+    val writing = _writing.asStateFlow()
     private val notifications = Channel<DetailMessage>(Channel.BUFFERED)
     val messages = notifications.receiveAsFlow()
 
@@ -66,7 +77,8 @@ internal class DetailViewModel(
                     DetailUiState.Missing
                 } else {
                     val latest = histories.firstOrNull()?.performedAt
-                    DetailUiState.Loaded(item, histories, latest, relativeDateText(latest, repository.today()))
+                    val today = repository.today()
+                    DetailUiState.Loaded(item, histories, latest, today, relativeDateText(latest, today))
                 }
             }
             emitAll(details)
@@ -80,26 +92,45 @@ internal class DetailViewModel(
         loadAttempts.update { it + 1 }
     }
 
-    fun recordToday() {
-        if (state.value !is DetailUiState.Loaded || !_recording.compareAndSet(false, true)) return
+    fun recordToday() = writeHistory(HistoryWrite.Today) { recordToday(itemId) }
+
+    fun addHistory(date: LocalDate) = writeHistory(HistoryWrite.Add) { addHistory(itemId, date) }
+
+    fun changeHistoryDate(historyId: String, date: LocalDate) =
+        writeHistory(HistoryWrite.Change) { changeHistoryDate(historyId, date) }
+
+    fun deleteHistory(historyId: String) = writeHistory(HistoryWrite.Delete) { deleteHistory(historyId) }
+
+    private fun writeHistory(
+        operation: HistoryWrite,
+        execute: suspend LastDoneRepository.() -> OperationResult<*>,
+    ) {
+        if (state.value !is DetailUiState.Loaded || !_writing.compareAndSet(null, operation)) return
         viewModelScope.launch {
             try {
-                when (val result = loadRepository().recordToday(itemId)) {
-                    is OperationResult.Success -> notifications.send(DetailMessage.Recorded)
-                    Failure.DuplicateHistory -> notifications.send(DetailMessage.Duplicate)
-                    Failure.NotFound, Failure.InvalidItemState -> retryLoad()
+                when (val result = loadRepository().execute()) {
+                    is OperationResult.Success -> notifications.send(operation.success)
+                    Failure.DuplicateHistory -> notifications.send(
+                        if (operation == HistoryWrite.Today) DetailMessage.Duplicate else DetailMessage.DuplicateDate,
+                    )
+                    Failure.FutureDate -> notifications.send(DetailMessage.FutureDate)
+                    Failure.InvalidItemState -> retryLoad()
+                    Failure.NotFound -> when (operation) {
+                        HistoryWrite.Today, HistoryWrite.Add -> retryLoad()
+                        HistoryWrite.Change, HistoryWrite.Delete -> notifications.send(DetailMessage.HistoryMissing)
+                    }
                     else -> {
-                        Log.e("LastDone", "Unexpected history record result: $result")
-                        notifications.send(DetailMessage.RecordFailed)
+                        Log.e("LastDone", "Unexpected history result: $operation, $result")
+                        notifications.send(operation.failure)
                     }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                Log.e("LastDone", "Failed to record today's history", error)
-                notifications.send(DetailMessage.RecordFailed)
+                Log.e("LastDone", "History operation failed: $operation", error)
+                notifications.send(operation.failure)
             } finally {
-                _recording.value = false
+                _writing.value = null
             }
         }
     }
