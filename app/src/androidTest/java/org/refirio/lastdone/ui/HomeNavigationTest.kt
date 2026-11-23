@@ -9,7 +9,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -714,6 +716,202 @@ class HomeNavigationTest {
         compose.onNodeWithText("履歴を削除").performClick()
         awaitText("この履歴を削除しますか？")
     }
+
+    @Test
+    fun recentlyDeletedShowsTimestampsAndRestoredItemReturnsAtEndWithHistory() {
+        val (removed, remaining) = runBlocking {
+            val removed = repository.createItem("復元対象", icon = "猫", firstPerformedAt = repository.today()).value()
+            val remaining = repository.createItem("表示中の項目").value()
+            repository.softDeleteItem(removed.id).value()
+            removed to remaining
+        }
+        val history = runBlocking { repository.observeHistory(removed.id).first() }
+        openApp()
+        awaitText("表示中の項目")
+        openRecentlyDeleted()
+
+        awaitText("復元対象")
+        compose.onNodeWithText("猫").assertIsDisplayed()
+        compose.onNodeWithText("削除日時 2024年3月8日 23:30:00").assertIsDisplayed()
+        compose.onNodeWithText("復元期限 2024年3月15日 23:30:00").assertIsDisplayed()
+        compose.runOnIdle {
+            zone = ZoneId.of("Asia/Tokyo")
+            dateChanges.value += 1
+        }
+        awaitText("削除日時 2024年3月9日 08:30:00")
+        awaitText("復元期限 2024年3月16日 08:30:00")
+
+        deletedAction(removed.id, "復元").performClick()
+        awaitText("「復元対象」を復元しますか？")
+        compose.onNodeWithText("キャンセル").performClick()
+        assertNull(runBlocking { repository.findActiveItem(removed.id) })
+
+        deletedAction(removed.id, "復元").performClick()
+        compose.onNodeWithText("復元する").performClick()
+        awaitText("項目を復元しました")
+        awaitText("復元できる項目はありません。")
+        pressBack()
+
+        awaitText("復元対象")
+        assertEquals(listOf(remaining.id, removed.id), runBlocking { repository.observeActiveItems().first().map { it.id } })
+        assertEquals(history, runBlocking { repository.observeHistory(removed.id).first() })
+    }
+
+    @Test
+    fun permanentDeletionNeedsConfirmationCascadesAndIgnoresRepeatedConfirm() {
+        val item = runBlocking {
+            val created = repository.createItem("完全削除対象", firstPerformedAt = repository.today()).value()
+            repository.softDeleteItem(created.id).value()
+            created
+        }
+        val allowWrite = CompletableDeferred<Unit>()
+        val calls = AtomicInteger()
+        var intercept = false
+        openApp {
+            if (intercept) {
+                calls.incrementAndGet()
+                allowWrite.await()
+            }
+            repository
+        }
+        openRecentlyDeleted()
+        awaitText("完全削除対象")
+
+        deletedAction(item.id, "完全に削除").performClick()
+        awaitText("項目と関連するすべての実施履歴が完全に削除されます。削除後は復元できません。")
+        compose.onNodeWithText("キャンセル").performClick()
+        assertEquals(1, runBlocking { repository.observeHistory(item.id).first().size })
+
+        deletedAction(item.id, "完全に削除").performClick()
+        compose.runOnIdle { intercept = true }
+        compose.onNodeWithText("完全に削除する").performSemanticsAction(SemanticsActions.OnClick) { click ->
+            click()
+            click()
+        }
+        compose.waitUntil(5_000) { calls.get() >= 1 }
+        deletedAction(item.id, "復元").assertIsNotEnabled()
+        assertEquals(1, calls.get())
+        compose.runOnIdle {
+            intercept = false
+            allowWrite.complete(Unit)
+        }
+        awaitText("項目を完全に削除しました")
+        awaitText("復元できる項目はありません。")
+        assertTrue(runBlocking { repository.observeHistory(item.id).first() }.isEmpty())
+        assertEquals(OperationResult.Failure.NotFound, runBlocking { repository.restoreItem(item.id) })
+    }
+
+    @Test
+    fun visibleRowDisappearsAtDeadlineWithoutDatabaseWrite() {
+        val deadline = instant.plusSeconds(168 * 3_600L)
+        val item = runBlocking {
+            val created = repository.createItem("期限到達の項目").value()
+            repository.softDeleteItem(created.id).value()
+            created
+        }
+        instant = deadline.minusMillis(500)
+        openApp()
+        openRecentlyDeleted()
+        awaitText("期限到達の項目")
+
+        // Advance the injected clock without publishing a date event.
+        instant = deadline
+        awaitText("復元できる項目はありません。")
+        assertEquals(OperationResult.Failure.RestoreExpired, runBlocking { repository.restoreItem(item.id) })
+        instant = deadline.plusMillis(1)
+        assertEquals(OperationResult.Failure.RestoreExpired, runBlocking { repository.restoreItem(item.id) })
+    }
+
+    @Test
+    fun pendingRestorationIsCheckedAtWriteAndIgnoresRepeatedConfirm() {
+        val deadline = instant.plusSeconds(168 * 3_600L)
+        val item = runBlocking {
+            val created = repository.createItem("復元中に期限切れ").value()
+            repository.softDeleteItem(created.id).value()
+            created
+        }
+        instant = deadline.minusMillis(500)
+        val allowWrite = CompletableDeferred<Unit>()
+        val calls = AtomicInteger()
+        var intercept = false
+        openApp {
+            if (intercept) {
+                calls.incrementAndGet()
+                allowWrite.await()
+            }
+            repository
+        }
+        openRecentlyDeleted()
+        awaitText("復元中に期限切れ")
+        deletedAction(item.id, "復元").performClick()
+        compose.runOnIdle { intercept = true }
+        compose.onNodeWithText("復元する").performSemanticsAction(SemanticsActions.OnClick) { click ->
+            click()
+            click()
+        }
+        compose.waitUntil(5_000) { calls.get() >= 1 }
+        assertEquals(1, calls.get())
+        instant = deadline
+        compose.runOnIdle {
+            intercept = false
+            allowWrite.complete(Unit)
+        }
+        awaitText("復元期限が切れています。")
+        awaitText("復元できる項目はありません。")
+        assertNull(runBlocking { repository.findActiveItem(item.id) })
+    }
+
+    @Test
+    fun confirmationHandlesItemAlreadyPermanentlyDeleted() {
+        val item = runBlocking {
+            val created = repository.createItem("先に消去された項目").value()
+            repository.softDeleteItem(created.id).value()
+            created
+        }
+        openApp()
+        openRecentlyDeleted()
+        awaitText("先に消去された項目")
+        deletedAction(item.id, "復元").performClick()
+        runBlocking { repository.permanentlyDeleteItem(item.id).value() }
+        compose.onNodeWithText("復元する").performClick()
+        awaitText("対象の削除済み項目が見つかりません。")
+        awaitText("復元できる項目はありません。")
+    }
+
+    @Test
+    fun failedRestorationKeepsRowAndAllowsRetry() {
+        val item = runBlocking {
+            val created = repository.createItem("復元を再試行").value()
+            repository.softDeleteItem(created.id).value()
+            created
+        }
+        var fail = false
+        openApp {
+            if (fail) throw IOException("Test restore write failure")
+            repository
+        }
+        openRecentlyDeleted()
+        awaitText("復元を再試行")
+        compose.runOnIdle { fail = true }
+        deletedAction(item.id, "復元").performClick()
+        compose.onNodeWithText("復元する").performClick()
+        awaitText("項目を復元できませんでした。もう一度お試しください。")
+        awaitText("復元を再試行")
+        compose.runOnIdle { fail = false }
+        deletedAction(item.id, "復元").performClick()
+        compose.onNodeWithText("復元する").performClick()
+        awaitText("項目を復元しました")
+        awaitText("復元できる項目はありません。")
+    }
+
+    private fun openRecentlyDeleted() {
+        compose.onNodeWithContentDescription("その他の操作").performClick()
+        compose.onNodeWithText("最近削除した項目").performClick()
+        awaitText("最近削除した項目")
+    }
+
+    private fun deletedAction(id: String, label: String): SemanticsNodeInteraction =
+        compose.onNode(hasText(label) and hasAnyAncestor(hasTestTag("deleted-item-$id")))
 
     private fun openDetail(name: String) {
         awaitText(name)

@@ -1,20 +1,8 @@
 package org.refirio.lastdone.ui.navigation
 
 import android.net.Uri
-import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -26,8 +14,9 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import java.time.LocalDate
 import kotlinx.coroutines.flow.StateFlow
-import org.refirio.lastdone.R
 import org.refirio.lastdone.data.repository.LastDoneRepository
+import org.refirio.lastdone.ui.deleted.RecentlyDeletedScreen
+import org.refirio.lastdone.ui.deleted.RecentlyDeletedViewModel
 import org.refirio.lastdone.ui.detail.DetailScreen
 import org.refirio.lastdone.ui.detail.DetailViewModel
 import org.refirio.lastdone.ui.home.HomeScreen
@@ -117,26 +106,11 @@ fun LastDoneNavHost(
             )
         }
 
-        composable(DELETED) { PlaceholderScreen(R.string.recently_deleted, back) }
+        composable(DELETED) {
+            val deleted: RecentlyDeletedViewModel = viewModel(factory = viewModelFactory {
+                initializer { RecentlyDeletedViewModel(loadRepository, dateChanges) }
+            })
+            RecentlyDeletedScreen(deleted, onBack = back)
+        }
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun PlaceholderScreen(
-    @StringRes title: Int,
-    onBack: () -> Unit,
-) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back))
-                    }
-                },
-            )
-        },
-    ) { insets -> Spacer(Modifier.padding(insets)) }
 }

@@ -57,4 +57,21 @@
     <string name="history_deleted">履歴を削除しました</string>
     <string name="history_delete_failed">履歴を削除できませんでした。もう一度お試しください。</string>
     <string name="history_missing">対象の履歴が見つかりません。</string>
+    <string name="recently_deleted_empty">復元できる項目はありません。</string>
+    <string name="recently_deleted_error">最近削除した項目を読み込めませんでした。</string>
+    <string name="deleted_item_timestamp">削除日時 %1$s</string>
+    <string name="deleted_item_deadline">復元期限 %1$s</string>
+    <string name="restore_item">復元</string>
+    <string name="confirm_restore_item">復元する</string>
+    <string name="confirm_permanently_delete_item">完全に削除する</string>
+    <string name="permanently_delete_item">完全に削除</string>
+    <string name="deleted_item_restore_question">「%1$s」を復元しますか？</string>
+    <string name="deleted_item_delete_question">「%1$s」を完全に削除しますか？</string>
+    <string name="deleted_item_delete_explanation">項目と関連するすべての実施履歴が完全に削除されます。削除後は復元できません。</string>
+    <string name="deleted_item_restored">項目を復元しました</string>
+    <string name="deleted_item_permanently_deleted">項目を完全に削除しました</string>
+    <string name="deleted_item_expired">復元期限が切れています。</string>
+    <string name="deleted_item_unavailable">対象の削除済み項目が見つかりません。</string>
+    <string name="deleted_item_restore_failed">項目を復元できませんでした。もう一度お試しください。</string>
+    <string name="deleted_item_delete_failed">項目を完全に削除できませんでした。もう一度お試しください。</string>
 </resources>

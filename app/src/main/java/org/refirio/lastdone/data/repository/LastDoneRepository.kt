@@ -32,6 +32,8 @@ class LastDoneRepository(
 
     fun today(): LocalDate = localDate(clock.instant())
 
+    fun currentZoneId(): ZoneId = zoneId()
+
     suspend fun findActiveItem(id: String): ItemEntity? =
         items.findById(id)?.takeIf { it.deletedAt == null }
 
