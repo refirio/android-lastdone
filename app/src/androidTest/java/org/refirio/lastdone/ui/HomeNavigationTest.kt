@@ -4,6 +4,7 @@ import android.icu.text.DateFormat
 import android.icu.text.DisplayContext
 import android.icu.util.TimeZone
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
@@ -20,6 +22,9 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performClick
 import androidx.room.Room
 import androidx.test.espresso.Espresso.pressBack
@@ -912,6 +917,179 @@ class HomeNavigationTest {
 
     private fun deletedAction(id: String, label: String): SemanticsNodeInteraction =
         compose.onNode(hasText(label) and hasAnyAncestor(hasTestTag("deleted-item-$id")))
+
+    @Test
+    fun homeDragMovesFirstToLastAndBackAndKeepsItemDataAndNavigation() {
+        val (first, second, third) = runBlocking {
+            val first = repository.createItem("ドラッグ先頭", "猫", "保持するメモ", repository.today()).value()
+            Triple(first, repository.createItem("ドラッグ中央").value(), repository.createItem("ドラッグ末尾").value())
+        }
+        val histories = runBlocking { repository.observeHistory(first.id).first() }
+        openApp()
+        awaitText(first.name)
+        val last = itemCenter(third.name)
+
+        beginHomeDrag(first.name)
+        moveHomeDrag(last + Offset(0f, 4f))
+        endHomeDrag()
+        awaitItemOrder(listOf(second.id, third.id, first.id))
+
+        val top = itemCenter(second.name)
+        beginHomeDrag(first.name)
+        moveHomeDrag(top - Offset(0f, 4f))
+        endHomeDrag()
+        awaitItemOrder(listOf(first.id, second.id, third.id))
+        assertEquals(first, runBlocking { repository.findActiveItem(first.id) })
+        assertEquals(histories, runBlocking { repository.observeHistory(first.id).first() })
+        compose.onNodeWithText("項目の詳細").assertDoesNotExist()
+
+        compose.onNodeWithText(first.name).performClick()
+        awaitText("項目の詳細")
+        awaitText("保持するメモ")
+    }
+
+    @Test
+    fun singleItemHasNoReorderActionAndStillOpensDetail() {
+        runBlocking { repository.createItem("一件だけ").value() }
+        openApp()
+        awaitText("一件だけ")
+        val row = compose.onNodeWithText("一件だけ")
+        assertTrue(row.fetchSemanticsNode().config[SemanticsActions.CustomActions].isEmpty())
+        val center = itemCenter("一件だけ")
+        compose.onRoot().performTouchInput {
+            down(center)
+            advanceEventTime(700)
+            moveTo(center + Offset(0f, 50f))
+            up()
+        }
+        compose.onNodeWithText("項目の詳細").assertDoesNotExist()
+        row.performClick()
+        awaitText("項目の詳細")
+    }
+
+    @Test
+    fun draggingNearBottomScrollsAndMovesItemToPreviouslyOffscreenRows() {
+        val items = runBlocking {
+            (1..24).map { repository.createItem("スクロール項目 $it").value() }
+        }
+        openApp()
+        awaitText(items.first().name)
+        val list = compose.onNodeWithTag("home-item-list").fetchSemanticsNode().boundsInRoot
+
+        beginHomeDrag(items.first().name)
+        moveHomeDrag(Offset(list.center.x, list.bottom - 10f))
+        compose.waitUntil(10_000) {
+            compose.onNodeWithText(items.last().name).isDisplayed() &&
+                compose.onNodeWithText(items.first().name).isDisplayed() &&
+                itemCenter(items.last().name).y < itemCenter(items.first().name).y
+        }
+        endHomeDrag()
+
+        awaitItemOrder(items.drop(1).map { it.id } + items.first().id)
+        compose.onNodeWithText("項目の詳細").assertDoesNotExist()
+    }
+
+    @Test
+    fun failingOrderWriteRestoresThePersistedOrder() {
+        val first = runBlocking { repository.createItem("保存失敗の先頭").value() }
+        val second = runBlocking { repository.createItem("保存失敗の末尾").value() }
+        database.openHelper.writableDatabase.execSQL(
+            """
+            CREATE TRIGGER reject_order BEFORE UPDATE OF sortOrder ON items
+            BEGIN SELECT RAISE(ABORT, 'order write failure'); END
+            """.trimIndent(),
+        )
+        openApp()
+        awaitText(first.name)
+        val bottom = itemCenter(second.name)
+
+        beginHomeDrag(first.name)
+        moveHomeDrag(bottom + Offset(0f, 4f))
+        endHomeDrag()
+        awaitText("並び順を保存できませんでした。もう一度お試しください。")
+        awaitItemOrder(listOf(first.id, second.id))
+        compose.waitUntil(5_000) { itemCenter(first.name).y < itemCenter(second.name).y }
+    }
+
+    @Test
+    fun dragPreviewSurvivesHistoryAndDateFlowUpdates() {
+        val first = runBlocking { repository.createItem("更新前の先頭").value() }
+        val second = runBlocking { repository.createItem("更新前の中央", memo = "維持").value() }
+        val third = runBlocking { repository.createItem("更新前の末尾").value() }
+        openApp()
+        awaitText(first.name)
+        val bottom = itemCenter(third.name)
+        beginHomeDrag(first.name)
+        moveHomeDrag(bottom + Offset(0f, 4f))
+
+        runBlocking { repository.recordToday(second.id).value() }
+        compose.runOnIdle {
+            instant = instant.plusSeconds(86_400)
+            dateChanges.value += 1
+        }
+        awaitText("昨日", unmerged = true)
+        compose.waitUntil(5_000) { itemCenter(second.name).y < itemCenter(third.name).y }
+        endHomeDrag()
+        awaitItemOrder(listOf(second.id, third.id, first.id))
+    }
+
+    @Test
+    fun concurrentAddDeleteAndRestoreCancelStaleDragPreview() {
+        val first = runBlocking { repository.createItem("競合の先頭").value() }
+        val second = runBlocking { repository.createItem("競合の中央").value() }
+        val third = runBlocking { repository.createItem("競合の末尾").value() }
+        openApp()
+        awaitText(first.name)
+        fun startPreview() {
+            val target = itemCenter(second.name)
+            beginHomeDrag(first.name)
+            moveHomeDrag(target + Offset(0f, 4f))
+        }
+
+        startPreview()
+        val added = runBlocking { repository.createItem("競合で追加").value() }
+        awaitText(added.name)
+        endHomeDrag()
+        awaitItemOrder(listOf(first.id, second.id, third.id, added.id))
+
+        startPreview()
+        runBlocking { repository.softDeleteItem(third.id).value() }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(third.name).fetchSemanticsNodes().isEmpty() }
+        endHomeDrag()
+        awaitItemOrder(listOf(first.id, second.id, added.id))
+
+        startPreview()
+        runBlocking { repository.restoreItem(third.id).value() }
+        awaitText(third.name)
+        endHomeDrag()
+        awaitItemOrder(listOf(first.id, second.id, added.id, third.id))
+    }
+
+    private fun itemCenter(name: String): Offset = compose.onNodeWithText(name).fetchSemanticsNode().boundsInRoot.center
+
+    private fun beginHomeDrag(name: String) {
+        val center = itemCenter(name)
+        compose.onRoot().performTouchInput {
+            down(center)
+            advanceEventTime(700L)
+            moveTo(center + Offset(0f, 1f))
+        }
+        compose.onNodeWithText(name).assertIsNotEnabled()
+    }
+
+    private fun moveHomeDrag(destination: Offset) {
+        compose.onRoot().performTouchInput { moveTo(destination) }
+    }
+
+    private fun endHomeDrag() {
+        compose.onRoot().performTouchInput { up() }
+    }
+
+    private fun awaitItemOrder(ids: List<String>) {
+        compose.waitUntil(8_000) {
+            runBlocking { repository.observeActiveItems().first().map { it.id } } == ids
+        }
+    }
 
     private fun openDetail(name: String) {
         awaitText(name)

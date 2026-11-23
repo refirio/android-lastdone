@@ -74,4 +74,8 @@
     <string name="deleted_item_unavailable">対象の削除済み項目が見つかりません。</string>
     <string name="deleted_item_restore_failed">項目を復元できませんでした。もう一度お試しください。</string>
     <string name="deleted_item_delete_failed">項目を完全に削除できませんでした。もう一度お試しください。</string>
+    <string name="reorder_move_up">上へ移動</string>
+    <string name="reorder_move_down">下へ移動</string>
+    <string name="reorder_list_changed">項目が変わったため、並び順を保存できませんでした。</string>
+    <string name="reorder_save_failed">並び順を保存できませんでした。もう一度お試しください。</string>
 </resources>

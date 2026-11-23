@@ -53,6 +53,7 @@ fun LastDoneNavHost(
             val purgeError by maintenanceFailed.collectAsStateWithLifecycle()
             HomeScreen(
                 state = state,
+                viewModel = home,
                 maintenanceFailed = purgeError,
                 onRetry = home::retry,
                 onRetryMaintenance = retryMaintenance,

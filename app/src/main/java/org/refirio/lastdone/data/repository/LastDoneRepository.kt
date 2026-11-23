@@ -135,14 +135,20 @@ class LastDoneRepository(
         items.deleteExpired(clock.instant().minus(RESTORE_PERIOD))
     }
 
-    suspend fun reorderItems(orderedIds: List<String>): OperationResult<Unit> {
+    suspend fun reorderItems(
+        orderedIds: List<String>,
+        expectedOrder: List<String>? = null,
+    ): OperationResult<Unit> {
         val requested = orderedIds.toList()
+        val expected = expectedOrder?.toList()
         return database.withTransaction {
             val active = items.activeIds()
-            if (requested.size != active.size || requested.toSet() != active.toSet()) {
+            if ((expected != null && expected != active) ||
+                requested.size != active.size || requested.toSet() != active.toSet()
+            ) {
                 return@withTransaction Failure.InvalidOrder
             }
-            writeSortOrder(requested)
+            if (requested != active) writeSortOrder(requested)
             Success(Unit)
         }
     }

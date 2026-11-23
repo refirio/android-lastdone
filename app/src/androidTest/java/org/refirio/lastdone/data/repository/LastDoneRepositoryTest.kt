@@ -264,6 +264,23 @@ class LastDoneRepositoryTest {
     }
 
     @Test
+    fun unchangedSortSkipsWritesAndStaleExpectedOrderIsRejected() = runTest {
+        val first = repository.createItem("First").value()
+        val second = repository.createItem("Second").value()
+        val ids = listOf(first.id, second.id)
+        database.openHelper.writableDatabase.execSQL(
+            """
+            CREATE TRIGGER reject_unchanged_order BEFORE UPDATE OF sortOrder ON items
+            BEGIN SELECT RAISE(ABORT, 'unexpected order write'); END
+            """.trimIndent(),
+        )
+
+        repository.reorderItems(ids, expectedOrder = ids).value()
+        assertEquals(Failure.InvalidOrder, repository.reorderItems(ids, expectedOrder = ids.reversed()))
+        assertEquals(ids, activeIds())
+    }
+
+    @Test
     fun reorderRollsBackEarlierWriteWhenLaterWriteFails() = runTest {
         val first = repository.createItem("First").value()
         val second = repository.createItem("Second").value()
