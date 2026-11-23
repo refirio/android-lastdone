@@ -71,6 +71,7 @@ fun LastDoneNavHost(
             })
             NewItemScreen(
                 viewModel = form,
+                currentDate = currentDate,
                 onBack = back,
                 onSaved = { if (nav.currentBackStackEntry == entry) back() },
             )
@@ -86,6 +87,7 @@ fun LastDoneNavHost(
             })
             DetailScreen(
                 viewModel = detail,
+                currentDate = currentDate,
                 onBack = back,
                 onEdit = { nav.navigate("$EDIT/${Uri.encode(id)}") { launchSingleTop = true } },
             )

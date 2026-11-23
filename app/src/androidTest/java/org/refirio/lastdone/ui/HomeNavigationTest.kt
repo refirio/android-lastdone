@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -35,6 +36,8 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Date
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
@@ -1189,6 +1192,59 @@ class HomeNavigationTest {
         assertEquals("猫", runBlocking { repository.observeActiveItems().first().single().icon })
         assertEquals(emptyList<String>(), runBlocking { recentIcons.icons.first() })
         assertEquals(1, iconDataStore.attempts)
+    }
+
+    @Test
+    fun datePickerKeepsPendingSelectionWhenTodayChangesAndRechecksBeforeConfirming() {
+        openApp()
+        awaitText("まだ項目がありません")
+        compose.onNodeWithContentDescription("新規登録").performClick()
+        clickFormControl("初回実施日")
+        clickFormControl("2024年3月8日")
+        val pending = LocalDate.of(2024, 3, 7)
+        calendarDay(pending).performClick()
+
+        compose.runOnIdle {
+            instant = instant.plusSeconds(86_400)
+            dateChanges.value += 1
+        }
+        calendarDay(pending).assertIsSelected()
+        calendarDay(LocalDate.of(2024, 3, 9)).assertIsEnabled()
+
+        compose.runOnIdle { instant = instant.minusSeconds(3 * 86_400L) }
+        // The OS clock can change before the screen receives its date-change event.
+        compose.onNodeWithText("選択").performClick()
+        compose.onNodeWithText("選択").assertIsDisplayed()
+        compose.runOnIdle { dateChanges.value += 1 }
+        calendarDay(pending).assertIsSelected().assertIsNotEnabled()
+        compose.onNodeWithText("選択").assertIsNotEnabled()
+
+        val valid = LocalDate.of(2024, 3, 6)
+        calendarDay(valid).performClick()
+        compose.onNodeWithText("選択").assertIsEnabled()
+        compose.onNodeWithText("キャンセル").performClick()
+        clickFormControl("2024年3月8日")
+        calendarDay(LocalDate.of(2024, 3, 8)).assertIsSelected()
+        calendarDay(valid).performClick()
+        compose.onNodeWithText("選択").performClick()
+        awaitText("2024年3月6日")
+    }
+
+    @Test
+    fun editingHistoricalDateDisplaysAndSavesFirstGregorianDay() {
+        val secondDay = LocalDate.of(1, 1, 2)
+        val firstDay = secondDay.minusDays(1)
+        val item = runBlocking { repository.createItem("古い日付", firstPerformedAt = secondDay).value() }
+        openApp()
+        openDetail("古い日付")
+        openHistoryChange("1年1月2日")
+        val locale = compose.activity.resources.configuration.locales[0]
+        val formatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale)
+        compose.onNodeWithText(secondDay.format(formatter), substring = true).assertIsSelected()
+        compose.onNodeWithText(firstDay.format(formatter), substring = true).performClick()
+        compose.onNodeWithText("選択").performClick()
+        awaitText("最終実施日 1年1月1日")
+        assertEquals(firstDay, runBlocking { repository.observeHistory(item.id).first().single().performedAt })
     }
 
     private fun openDetail(name: String) {

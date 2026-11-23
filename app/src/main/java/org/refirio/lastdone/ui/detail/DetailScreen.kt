@@ -46,7 +46,12 @@ import org.refirio.lastdone.ui.components.DateSelectionDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DetailScreen(viewModel: DetailViewModel, onBack: () -> Unit, onEdit: () -> Unit) {
+internal fun DetailScreen(
+    viewModel: DetailViewModel,
+    currentDate: () -> LocalDate,
+    onBack: () -> Unit,
+    onEdit: () -> Unit,
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val writing by viewModel.writing.collectAsStateWithLifecycle()
     val busy = writing != null
@@ -111,7 +116,7 @@ internal fun DetailScreen(viewModel: DetailViewModel, onBack: () -> Unit, onEdit
                 is DetailUiState.Loaded -> {
                     item {
                         DetailSummary(current, writing, viewModel::recordToday) {
-                            initialEpochDay = current.today.toEpochDay()
+                            initialEpochDay = currentDate().toEpochDay()
                             selectedId = null
                             dialog = HistoryDialog.Add
                         }
@@ -151,7 +156,7 @@ internal fun DetailScreen(viewModel: DetailViewModel, onBack: () -> Unit, onEdit
     val dismiss: () -> Unit = { dialog = null }
     if (loaded != null && initial != null && !busy) {
         when (dialog) {
-            HistoryDialog.Add -> DateSelectionDialog(initial, loaded.today, dismiss) { date ->
+            HistoryDialog.Add -> DateSelectionDialog(initial, loaded.today, currentDate, dismiss) { date ->
                 dismiss()
                 viewModel.addHistory(date)
             }
@@ -162,7 +167,7 @@ internal fun DetailScreen(viewModel: DetailViewModel, onBack: () -> Unit, onEdit
                 onDelete = { dialog = HistoryDialog.Delete },
             )
             HistoryDialog.Change -> if (id != null) {
-                DateSelectionDialog(initial, loaded.today, dismiss) { date ->
+                DateSelectionDialog(initial, loaded.today, currentDate, dismiss) { date ->
                     dismiss()
                     viewModel.changeHistoryDate(id, date)
                 }

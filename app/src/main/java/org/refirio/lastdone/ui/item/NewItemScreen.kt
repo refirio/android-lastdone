@@ -35,12 +35,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.time.LocalDate
 import org.refirio.lastdone.R
 import org.refirio.lastdone.ui.components.DateSelectionDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NewItemScreen(viewModel: NewItemViewModel, onBack: () -> Unit, onSaved: () -> Unit) {
+fun NewItemScreen(
+    viewModel: NewItemViewModel,
+    currentDate: () -> LocalDate,
+    onBack: () -> Unit,
+    onSaved: () -> Unit,
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val iconSuggestions by viewModel.iconSuggestions.collectAsStateWithLifecycle()
     val today by viewModel.today.collectAsStateWithLifecycle()
@@ -127,8 +133,9 @@ fun NewItemScreen(viewModel: NewItemViewModel, onBack: () -> Unit, onSaved: () -
     val selected = state.firstPerformedAt
     if (showCalendar && selected != null && state.canEdit) {
         DateSelectionDialog(
-            initialDate = selected.coerceAtMost(today),
+            initialDate = selected,
             today = today,
+            currentDate = currentDate,
             onDismiss = { showCalendar = false },
             onConfirm = {
                 viewModel.selectFirstDate(it)
