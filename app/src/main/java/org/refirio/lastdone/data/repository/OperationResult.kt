@@ -1,0 +1,15 @@
+package org.refirio.lastdone.data.repository
+
+sealed interface OperationResult<out T> {
+    data class Success<T>(val value: T) : OperationResult<T>
+
+    enum class Failure : OperationResult<Nothing> {
+        BlankName,
+        FutureDate,
+        DuplicateHistory,
+        RestoreExpired,
+        NotFound,
+        InvalidItemState,
+        InvalidOrder,
+    }
+}
