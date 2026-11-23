@@ -93,7 +93,16 @@ internal fun RecentlyDeletedScreen(viewModel: RecentlyDeletedViewModel, onBack: 
             when (val current = state) {
                 RecentlyDeletedState.Loading -> item { CircularProgressIndicator() }
                 RecentlyDeletedState.Empty -> item {
-                    Text(stringResource(R.string.recently_deleted_empty), modifier = Modifier.padding(vertical = 16.dp))
+                    Column(
+                        modifier = Modifier.padding(vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(stringResource(R.string.recently_deleted_empty), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            stringResource(R.string.recently_deleted_empty_description),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 RecentlyDeletedState.Error -> item {
                     Text(stringResource(R.string.recently_deleted_error), modifier = Modifier.padding(top = 16.dp))

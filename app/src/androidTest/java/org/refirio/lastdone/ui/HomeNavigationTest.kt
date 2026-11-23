@@ -97,20 +97,27 @@ class HomeNavigationTest {
     fun emptyStateFabOverflowAndBothBackActionsReachExpectedScreens() {
         openApp()
         awaitText("まだ項目がありません")
+        compose.onNodeWithText("項目を長押しして並び替え").assertDoesNotExist()
 
         compose.onNodeWithText("最初の項目を追加").performClick()
-        awaitText("新規登録")
+        awaitText("項目を追加")
+        compose.onNode(hasText("項目名（必須）") and hasSetTextAction()).performClick()
+        awaitText("例：エアコンの掃除", unmerged = true)
+        awaitText("絵文字や文字を1文字指定できます。未設定でも保存できます。", unmerged = true)
+        compose.onNodeWithText("オフの場合は「未記録」で登録します。").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("戻る").performClick()
         awaitText("まだ項目がありません")
 
-        compose.onNodeWithContentDescription("新規登録").performClick()
-        awaitText("新規登録")
+        compose.onNodeWithContentDescription("項目を追加").performClick()
+        awaitText("項目を追加")
         pressBack()
         awaitText("まだ項目がありません")
 
         compose.onNodeWithContentDescription("その他の操作").performClick()
         compose.onNodeWithText("最近削除した項目").performClick()
         awaitText("最近削除した項目")
+        awaitText("最近削除した項目はありません")
+        awaitText("削除した項目は、削除から168時間が経過するまで復元できます。")
         compose.onNodeWithContentDescription("戻る").performClick()
         awaitText("まだ項目がありません")
     }
@@ -201,18 +208,18 @@ class HomeNavigationTest {
         val original = runBlocking { repository.createItem("同名の項目", icon = "猫").value() }
         openApp()
         awaitText("同名の項目")
-        compose.onNodeWithContentDescription("新規登録").performClick()
+        compose.onNodeWithContentDescription("項目を追加").performClick()
 
         clickFormControl("保存")
-        awaitText("名前を入力してください。")
-        enterField("名前（必須）", "　  ")
+        awaitText("項目名を入力してください。空白だけの名前は使えません。")
+        enterField("項目名（必須）", "　  ")
         clickFormControl("保存")
-        awaitText("名前を入力してください。")
+        awaitText("項目名を入力してください。空白だけの名前は使えません。")
 
-        enterField("名前（必須）", "  同名の項目　")
+        enterField("項目名（必須）", "  同名の項目　")
         enterField("アイコン（任意）", "猫A")
         clickFormControl("保存")
-        awaitText("アイコンは1文字で入力してください。")
+        awaitText("アイコンは絵文字や文字を1文字で入力してください。")
         enterField("アイコン（任意）", "　 ")
         val memo = "  一行目\n二行目  "
         enterField("メモ（任意）", memo)
@@ -242,10 +249,10 @@ class HomeNavigationTest {
         zone = ZoneId.of("Asia/Tokyo")
         openApp()
         awaitText("まだ項目がありません")
-        compose.onNodeWithContentDescription("新規登録").performClick()
-        enterField("名前（必須）", "初回日あり")
+        compose.onNodeWithContentDescription("項目を追加").performClick()
+        enterField("項目名（必須）", "初回日あり")
         enterField("アイコン（任意）", "🇯🇵")
-        clickFormControl("初回実施日")
+        clickFormControl("最初の実施日を記録する")
         clickFormControl("2024年3月9日")
 
         calendarDay(LocalDate.of(2024, 3, 10)).assertIsNotEnabled()
@@ -269,9 +276,9 @@ class HomeNavigationTest {
         zone = ZoneId.of("Asia/Tokyo")
         openApp()
         awaitText("まだ項目がありません")
-        compose.onNodeWithContentDescription("新規登録").performClick()
-        enterField("名前（必須）", "初回日なし")
-        clickFormControl("初回実施日")
+        compose.onNodeWithContentDescription("項目を追加").performClick()
+        enterField("項目名（必須）", "初回日なし")
+        clickFormControl("最初の実施日を記録する")
 
         compose.runOnIdle {
             zone = ZoneOffset.UTC
@@ -281,7 +288,7 @@ class HomeNavigationTest {
         awaitText("未来の日付は指定できません。")
         assertTrue(runBlocking { repository.observeActiveItems().first() }.isEmpty())
 
-        clickFormControl("初回実施日")
+        clickFormControl("最初の実施日を記録する")
         clickFormControl("保存")
         awaitText("初回日なし")
         val item = runBlocking { repository.observeActiveItems().first().single() }
@@ -296,8 +303,8 @@ class HomeNavigationTest {
             repository
         }
         awaitText("まだ項目がありません")
-        compose.onNodeWithContentDescription("新規登録").performClick()
-        enterField("名前（必須）", "再試行する項目")
+        compose.onNodeWithContentDescription("項目を追加").performClick()
+        enterField("項目名（必須）", "再試行する項目")
         enterField("メモ（任意）", "  残すメモ  ")
         compose.runOnIdle { fail = true }
 
@@ -327,16 +334,17 @@ class HomeNavigationTest {
         compose.onNode(hasText("既存項目") and hasSetTextAction()).assertIsDisplayed()
         compose.onNode(hasText("猫") and hasSetTextAction()).assertIsDisplayed()
         compose.onNode(hasText("  既存メモ\n次の行  ") and hasSetTextAction()).assertIsDisplayed()
-        compose.onNodeWithText("初回実施日").assertDoesNotExist()
+        compose.onNodeWithText("最初の実施日を記録する").assertDoesNotExist()
+        awaitText("絵文字や文字を1文字指定できます。未設定でも保存できます。", unmerged = true)
 
-        enterField("名前（必須）", "　 ")
+        enterField("項目名（必須）", "　 ")
         clickFormControl("保存")
-        awaitText("名前を入力してください。")
+        awaitText("項目名を入力してください。空白だけの名前は使えません。")
 
-        enterField("名前（必須）", "　同名の項目  ")
+        enterField("項目名（必須）", "　同名の項目  ")
         enterField("アイコン（任意）", "猫A")
         clickFormControl("保存")
-        awaitText("アイコンは1文字で入力してください。")
+        awaitText("アイコンは絵文字や文字を1文字で入力してください。")
 
         enterField("アイコン（任意）", "🧑🏽‍🚀")
         val memo = "  編集したメモ\n二行目  "
@@ -364,7 +372,7 @@ class HomeNavigationTest {
         val existingHistory = runBlocking { repository.observeHistory(item.id).first() }
         openApp()
         openEdit("削除対象")
-        enterField("名前（必須）", "未保存の名前")
+        enterField("項目名（必須）", "未保存の名前")
 
         clickFormControl("項目を削除")
         awaitText("項目を削除しますか？")
@@ -545,7 +553,7 @@ class HomeNavigationTest {
         compose.onNodeWithText("再試行").performClick()
         awaitField("元の名前")
 
-        enterField("名前（必須）", "新しい名前")
+        enterField("項目名（必須）", "新しい名前")
         enterField("アイコン（任意）", "　")
         compose.runOnIdle { fail = true }
         clickFormControl("保存")
@@ -762,7 +770,7 @@ class HomeNavigationTest {
         deletedAction(removed.id, "復元").performClick()
         compose.onNodeWithText("復元する").performClick()
         awaitText("項目を復元しました")
-        awaitText("復元できる項目はありません。")
+        awaitText("最近削除した項目はありません")
         pressBack()
 
         awaitText("復元対象")
@@ -809,7 +817,7 @@ class HomeNavigationTest {
             allowWrite.complete(Unit)
         }
         awaitText("項目を完全に削除しました")
-        awaitText("復元できる項目はありません。")
+        awaitText("最近削除した項目はありません")
         assertTrue(runBlocking { repository.observeHistory(item.id).first() }.isEmpty())
         assertEquals(OperationResult.Failure.NotFound, runBlocking { repository.restoreItem(item.id, instant) })
     }
@@ -830,7 +838,7 @@ class HomeNavigationTest {
 
         // Advance the injected clock without publishing a date event.
         instant = deadline
-        awaitText("復元できる項目はありません。")
+        awaitText("最近削除した項目はありません")
         assertEquals(OperationResult.Failure.RestoreExpired, runBlocking { repository.restoreItem(item.id, deletedAt) })
         instant = deadline.plusMillis(1)
         assertEquals(OperationResult.Failure.RestoreExpired, runBlocking { repository.restoreItem(item.id, deletedAt) })
@@ -871,7 +879,7 @@ class HomeNavigationTest {
             allowWrite.complete(Unit)
         }
         awaitText("復元期限が切れています。")
-        awaitText("復元できる項目はありません。")
+        awaitText("最近削除した項目はありません")
         assertNull(runBlocking { repository.findActiveItem(item.id) })
     }
 
@@ -889,7 +897,7 @@ class HomeNavigationTest {
         runBlocking { repository.permanentlyDeleteItem(item.id, instant).value() }
         compose.onNodeWithText("復元する").performClick()
         awaitText("対象の削除済み項目が見つかりません。")
-        awaitText("復元できる項目はありません。")
+        awaitText("最近削除した項目はありません")
     }
 
     @Test
@@ -941,7 +949,7 @@ class HomeNavigationTest {
         deletedAction(item.id, "復元").performClick()
         compose.onNodeWithText("復元する").performClick()
         awaitText("項目を復元しました")
-        awaitText("復元できる項目はありません。")
+        awaitText("最近削除した項目はありません")
     }
 
     private fun openRecentlyDeleted() {
@@ -962,6 +970,7 @@ class HomeNavigationTest {
         val histories = runBlocking { repository.observeHistory(first.id).first() }
         openApp()
         awaitText(first.name)
+        awaitText("項目を長押しして並び替え")
         val last = itemCenter(third.name)
 
         beginHomeDrag(first.name)
@@ -988,6 +997,7 @@ class HomeNavigationTest {
         runBlocking { repository.createItem("一件だけ").value() }
         openApp()
         awaitText("一件だけ")
+        compose.onNodeWithText("項目を長押しして並び替え").assertDoesNotExist()
         val row = compose.onNodeWithText("一件だけ")
         assertTrue(row.fetchSemanticsNode().config[SemanticsActions.CustomActions].isEmpty())
         val center = itemCenter("一件だけ")
@@ -1161,8 +1171,8 @@ class HomeNavigationTest {
         }
         openApp()
         awaitText("まだ項目がありません")
-        compose.onNodeWithContentDescription("新規登録").performClick()
-        enterField("名前（必須）", "候補の項目")
+        compose.onNodeWithContentDescription("項目を追加").performClick()
+        enterField("項目名（必須）", "候補の項目")
         compose.onNodeWithTag("recent-icon-$astronaut").performScrollTo().performClick()
         assertEquals(listOf(flag, astronaut), runBlocking { recentIcons.icons.first() })
         clickFormControl("保存")
@@ -1199,17 +1209,17 @@ class HomeNavigationTest {
     fun iconHistorySkipsInputCancelValidationRoomFailureAndBlankSave() {
         openApp()
         awaitText("まだ項目がありません")
-        compose.onNodeWithContentDescription("新規登録").performClick()
+        compose.onNodeWithContentDescription("項目を追加").performClick()
         compose.onNodeWithText("最近使ったアイコン").assertDoesNotExist()
         enterField("アイコン（任意）", "猫")
         clickFormControl("保存")
-        awaitText("名前を入力してください。")
+        awaitText("項目名を入力してください。空白だけの名前は使えません。")
         compose.onNodeWithContentDescription("戻る").performClick()
         awaitText("まだ項目がありません")
         assertEquals(0, iconDataStore.attempts)
 
-        compose.onNodeWithContentDescription("新規登録").performClick()
-        enterField("名前（必須）", "履歴なしの項目")
+        compose.onNodeWithContentDescription("項目を追加").performClick()
+        enterField("項目名（必須）", "履歴なしの項目")
         enterField("アイコン（任意）", "猫")
         database.openHelper.writableDatabase.execSQL(
             "CREATE TRIGGER fail_item_insert BEFORE INSERT ON items BEGIN SELECT RAISE(ABORT, 'test'); END",
@@ -1231,8 +1241,8 @@ class HomeNavigationTest {
         iconDataStore.failWrites = true
         openApp()
         awaitText("まだ項目がありません")
-        compose.onNodeWithContentDescription("新規登録").performClick()
-        enterField("名前（必須）", "保存済みの項目")
+        compose.onNodeWithContentDescription("項目を追加").performClick()
+        enterField("項目名（必須）", "保存済みの項目")
         enterField("アイコン（任意）", "猫")
         compose.onNodeWithText("保存").performScrollTo()
             .performSemanticsAction(SemanticsActions.OnClick) { click ->
@@ -1251,8 +1261,8 @@ class HomeNavigationTest {
     fun datePickerKeepsPendingSelectionWhenTodayChangesAndRechecksBeforeConfirming() {
         openApp()
         awaitText("まだ項目がありません")
-        compose.onNodeWithContentDescription("新規登録").performClick()
-        clickFormControl("初回実施日")
+        compose.onNodeWithContentDescription("項目を追加").performClick()
+        clickFormControl("最初の実施日を記録する")
         clickFormControl("2024年3月8日")
         val pending = LocalDate.of(2024, 3, 7)
         calendarDay(pending).performClick()

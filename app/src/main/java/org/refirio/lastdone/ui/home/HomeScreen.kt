@@ -165,6 +165,16 @@ fun HomeScreen(
                         }
                     }
                 } else {
+                    if (canReorder) {
+                        item {
+                            Text(
+                                stringResource(R.string.reorder_hint),
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
                     itemsIndexed(state.items, key = { _, item -> item.id }) { index, item ->
                         val active = draggedId == item.id
                         val modifier = if (active) {

@@ -40,11 +40,15 @@ internal fun ItemFields(
     onIconChange: (String) -> Unit,
     iconSuggestions: List<String>,
     onMemoChange: (String) -> Unit,
+    showNameExample: Boolean = false,
 ) {
     OutlinedTextField(
         value = name,
         onValueChange = onNameChange,
         label = { Text(stringResource(R.string.item_name_required)) },
+        placeholder = if (showNameExample) {
+            { Text(stringResource(R.string.item_name_example)) }
+        } else null,
         isError = error == ItemFieldError.BlankName,
         supportingText = if (error == ItemFieldError.BlankName) {
             { Text(stringResource(R.string.item_name_error)) }
@@ -61,9 +65,11 @@ internal fun ItemFields(
             { Icon(painterResource(R.drawable.ic_event), contentDescription = null) }
         } else null,
         isError = error == ItemFieldError.InvalidIcon,
-        supportingText = if (error == ItemFieldError.InvalidIcon) {
-            { Text(stringResource(R.string.item_icon_error)) }
-        } else null,
+        supportingText = {
+            val message = if (error == ItemFieldError.InvalidIcon) R.string.item_icon_error
+            else R.string.item_icon_hint
+            Text(stringResource(message))
+        },
         singleLine = true,
         enabled = enabled,
         modifier = Modifier.fillMaxWidth(),

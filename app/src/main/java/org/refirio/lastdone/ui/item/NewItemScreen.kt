@@ -16,6 +16,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -89,29 +90,38 @@ fun NewItemScreen(
                 onIconChange = viewModel::changeIcon,
                 iconSuggestions = iconSuggestions,
                 onMemoChange = viewModel::changeMemo,
+                showNameExample = true,
             )
-            Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
-                    value = state.firstPerformedAt != null,
-                    enabled = state.canEdit,
-                    role = Role.Switch,
-                    onValueChange = viewModel::setFirstDateEnabled,
-                ),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(stringResource(R.string.first_performed_date), modifier = Modifier.weight(1f))
-                Switch(checked = state.firstPerformedAt != null, onCheckedChange = null, enabled = state.canEdit)
-            }
-            state.firstPerformedAt?.let { date ->
-                OutlinedButton(
-                    onClick = {
-                        focusManager.clearFocus()
-                        showCalendar = true
-                    },
-                    enabled = state.canEdit,
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
+                        value = state.firstPerformedAt != null,
+                        enabled = state.canEdit,
+                        role = Role.Switch,
+                        onValueChange = viewModel::setFirstDateEnabled,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(stringResource(R.string.calendar_date, date.year, date.monthValue, date.dayOfMonth))
+                    Text(stringResource(R.string.record_first_performed_date), modifier = Modifier.weight(1f))
+                    Switch(checked = state.firstPerformedAt != null, onCheckedChange = null, enabled = state.canEdit)
+                }
+                Text(
+                    stringResource(R.string.first_performed_date_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                state.firstPerformedAt?.let { date ->
+                    Text(stringResource(R.string.first_performed_date), style = MaterialTheme.typography.labelLarge)
+                    OutlinedButton(
+                        onClick = {
+                            focusManager.clearFocus()
+                            showCalendar = true
+                        },
+                        enabled = state.canEdit,
+                    ) {
+                        Text(stringResource(R.string.calendar_date, date.year, date.monthValue, date.dayOfMonth))
+                    }
                 }
             }
             if (state.error == NewItemError.FutureDate) FormError(R.string.first_performed_date_error)
