@@ -14,6 +14,7 @@
     <string name="purge_error">復元期限が切れた項目を整理できませんでした。</string>
     <string name="retry_maintenance">整理を再試行</string>
     <string name="retry">再試行</string>
+    <string name="last_performed_heading">最終実施日</string>
     <string name="last_performed_date">最終実施日 %1$d年%2$d月%3$d日</string>
     <string name="item_name_required">項目名（必須）</string>
     <string name="item_name_example">例：エアコンの掃除</string>

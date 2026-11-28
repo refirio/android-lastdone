@@ -1,5 +1,6 @@
 package org.refirio.lastdone.ui.detail
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -33,10 +35,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDate
@@ -261,11 +268,41 @@ private fun DetailSummary(
                 else Text(icon, style = MaterialTheme.typography.titleLarge)
             },
         )
-        state.item.memo?.takeIf { it.isNotEmpty() }?.let { Text(it) }
-        state.latest?.let { date ->
-            Text(stringResource(R.string.last_performed_date, date.year, date.monthValue, date.dayOfMonth))
+        state.item.memo?.takeIf { it.isNotEmpty() }?.let { memo ->
+            val focusManager = LocalFocusManager.current
+            var memoHasFocus by remember { mutableStateOf(false) }
+            // Back clears selection focus before Navigation can pop the detail screen.
+            BackHandler(enabled = memoHasFocus) { focusManager.clearFocus() }
+            SelectionContainer(
+                modifier = Modifier.onFocusChanged { memoHasFocus = it.hasFocus },
+            ) {
+                Text(memo)
+            }
         }
-        Text(state.relativeDate)
+        Column(
+            modifier = Modifier.fillMaxWidth().testTag("detail-last-performed"),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                stringResource(R.string.last_performed_heading),
+                modifier = Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            val date = state.latest
+            Text(
+                if (date == null) state.relativeDate else
+                    stringResource(R.string.calendar_date, date.year, date.monthValue, date.dayOfMonth),
+                style = MaterialTheme.typography.titleLarge,
+            )
+            if (date != null) {
+                Text(
+                    state.relativeDate,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         Button(onClick = onRecord, enabled = writing == null, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(if (writing == HistoryWrite.Today) R.string.recording_today else R.string.record_today))
         }
