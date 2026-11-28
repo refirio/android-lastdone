@@ -5,6 +5,10 @@
     <string name="edit_item">項目を編集</string>
     <string name="recently_deleted">最近削除した項目</string>
     <string name="more_options">その他の操作</string>
+    <string name="privacy_policy">プライバシーポリシー</string>
+    <string name="privacy_policy_url" translatable="false">https://refirio.org/page/privacypolicy</string>
+    <string name="privacy_policy_open_failed">プライバシーポリシーを開けませんでした。</string>
+    <string name="privacy_policy_no_handler">プライバシーポリシーを開けませんでした。対応するアプリが見つかりません。</string>
     <string name="back">戻る</string>
     <string name="home_empty_title">まだ項目がありません</string>
     <string name="home_empty_description">最後にいつやったか、記録したい項目を追加しましょう。</string>

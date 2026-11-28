@@ -1,5 +1,7 @@
 package org.refirio.lastdone.ui.home
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -34,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,7 +53,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.core.net.toUri
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import org.refirio.lastdone.R
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -64,6 +69,7 @@ fun HomeScreen(
     onAddItem: () -> Unit,
     onOpenItem: (String) -> Unit,
     onOpenRecentlyDeleted: () -> Unit,
+    launchExternalActivity: (Intent) -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -75,6 +81,7 @@ fun HomeScreen(
     val density = LocalDensity.current
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
     DisposableEffect(drag) {
         onDispose { viewModel.cancelDrag() }
     }
@@ -113,6 +120,24 @@ fun HomeScreen(
                             onClick = {
                                 menuOpen = false
                                 onOpenRecentlyDeleted()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.privacy_policy)) },
+                            onClick = {
+                                menuOpen = false
+                                val url = resources.getString(R.string.privacy_policy_url).toUri()
+                                val error = try {
+                                    launchExternalActivity(Intent(Intent.ACTION_VIEW, url))
+                                    null
+                                } catch (_: ActivityNotFoundException) {
+                                    R.string.privacy_policy_no_handler
+                                } catch (_: SecurityException) {
+                                    R.string.privacy_policy_open_failed
+                                }
+                                if (error != null) {
+                                    scope.launch { snackbar.showSnackbar(resources.getString(error)) }
+                                }
                             },
                         )
                     }

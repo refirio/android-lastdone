@@ -1,5 +1,7 @@
 package org.refirio.lastdone.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.icu.text.DateFormat
 import android.icu.text.DisplayContext
 import android.icu.util.TimeZone
@@ -95,6 +97,45 @@ class HomeNavigationTest {
         // Dispose the navigation entry and its Room collectors before closing the test DB.
         compose.activityRule.scenario.close()
         database.close()
+    }
+
+    @Test
+    fun privacyPolicyOpensOnlyThePublicUrlAndClosesTheMenu() {
+        runBlocking { repository.createItem("保存済みの項目", null, "端末内のメモ", null) }
+        val before = runBlocking { repository.observeActiveItems().first() }
+        var opened: Intent? = null
+        openApp(launchExternalActivity = { opened = it })
+        awaitText("保存済みの項目")
+        compose.onNodeWithContentDescription("その他の操作").performClick()
+        val deleted = compose.onNodeWithText("最近削除した項目").assertIsDisplayed()
+        val policy = compose.onNodeWithText("プライバシーポリシー").assertIsDisplayed().assertHasClickAction()
+        assertTrue(policy.fetchSemanticsNode().positionInRoot.y > deleted.fetchSemanticsNode().positionInRoot.y)
+        policy.performClick()
+
+        awaitGone("プライバシーポリシー")
+        awaitText("保存済みの項目")
+        compose.runOnIdle {
+            val intent = requireNotNull(opened)
+            assertEquals(Intent.ACTION_VIEW, intent.action)
+            assertEquals("https://refirio.org/page/privacypolicy", intent.dataString)
+            assertNull(intent.extras)
+            assertNull(intent.clipData)
+        }
+        assertEquals(before, runBlocking { repository.observeActiveItems().first() })
+    }
+
+    @Test
+    fun privacyPolicyWithoutAHandlerShowsSnackbarAndLeavesHomeUsable() {
+        openApp(launchExternalActivity = { throw ActivityNotFoundException() })
+        awaitText("まだ項目がありません")
+        compose.onNodeWithContentDescription("その他の操作").performClick()
+        compose.onNodeWithText("プライバシーポリシー").performClick()
+
+        awaitGone("プライバシーポリシー")
+        awaitText("プライバシーポリシーを開けませんでした。対応するアプリが見つかりません。")
+        compose.onNodeWithContentDescription("その他の操作").performClick()
+        compose.onNodeWithText("最近削除した項目").performClick()
+        awaitText("最近削除した項目はありません")
     }
 
     @Test
@@ -1499,11 +1540,16 @@ class HomeNavigationTest {
     private fun openApp(
         retryMaintenance: () -> Unit = {},
         restoration: StateRestorationTester? = null,
+        launchExternalActivity: (Intent) -> Unit = { compose.activity.startActivity(it) },
         loadRepository: suspend () -> LastDoneRepository = { repository },
     ) {
         val content: @Composable () -> Unit = {
             LastDoneTheme {
-                LastDoneNavHost(loadRepository, recentIcons, dateChanges, maintenanceFailed, retryMaintenance, currentDate = repository::today)
+                LastDoneNavHost(
+                    loadRepository, recentIcons, dateChanges, maintenanceFailed, retryMaintenance,
+                    currentDate = repository::today,
+                    launchExternalActivity = launchExternalActivity,
+                )
             }
         }
         if (restoration != null) restoration.setContent(content) else compose.setContent(content)

@@ -1,8 +1,10 @@
 package org.refirio.lastdone.ui.navigation
 
+import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -42,6 +44,7 @@ fun LastDoneNavHost(
     maintenanceFailed: StateFlow<Boolean>,
     retryMaintenance: () -> Unit,
     currentDate: () -> LocalDate = { LocalDate.now() },
+    launchExternalActivity: (Intent) -> Unit = LocalContext.current::startActivity,
 ) {
     val nav = rememberNavController()
     val back: () -> Unit = { nav.popBackStack() }
@@ -62,6 +65,7 @@ fun LastDoneNavHost(
                 onAddItem = { nav.navigate(ADD) { launchSingleTop = true } },
                 onOpenItem = { id -> nav.navigate("$DETAIL/${Uri.encode(id)}") { launchSingleTop = true } },
                 onOpenRecentlyDeleted = { nav.navigate(DELETED) { launchSingleTop = true } },
+                launchExternalActivity = launchExternalActivity,
             )
         }
 
