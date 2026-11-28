@@ -61,6 +61,7 @@ internal fun DetailScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val writing by viewModel.writing.collectAsStateWithLifecycle()
+    val dateSaveResult by viewModel.dateSaveResult.collectAsStateWithLifecycle()
     val busy = writing != null
     var dialog by rememberSaveable { mutableStateOf<HistoryDialog?>(null) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -73,7 +74,6 @@ internal fun DetailScreen(
                 DetailMessage.Recorded -> R.string.recorded_today
                 DetailMessage.Duplicate -> R.string.today_already_recorded
                 DetailMessage.RecordFailed -> R.string.record_today_error
-                DetailMessage.DuplicateDate -> R.string.history_duplicate_date
                 DetailMessage.DateSaved -> R.string.history_date_saved
                 DetailMessage.DateSaveFailed -> R.string.history_date_save_failed
                 DetailMessage.HistoryDeleted -> R.string.history_deleted
@@ -172,20 +172,36 @@ internal fun DetailScreen(
     val loaded = state as? DetailUiState.Loaded
     val initial = initialEpochDay?.let(LocalDate::ofEpochDay)
     val id = selectedId
-    val dismiss: () -> Unit = { dialog = null }
-    if (loaded != null && initial != null && !busy) {
+    val dismiss: () -> Unit = { if (viewModel.dismissDateEditor()) dialog = null }
+    val detailUnavailable = state is DetailUiState.Missing || state is DetailUiState.LoadFailed
+    LaunchedEffect(dateSaveResult, busy, detailUnavailable) {
+        if (!busy && (dateSaveResult == DateSaveResult.Close || detailUnavailable)) dismiss()
+    }
+    val dateError = dateSaveResult as? DateSaveResult.Retry
+    val errorRes = when (dateError?.error) {
+        DateSaveError.Duplicate -> R.string.history_duplicate_date
+        DateSaveError.Future -> R.string.first_performed_date_error
+        DateSaveError.AddFailed -> R.string.record_today_error
+        DateSaveError.ChangeFailed -> R.string.history_date_save_failed
+        null -> null
+    }
+    val onSelectionChanged: (LocalDate?) -> Unit = { date ->
+        if (dateError != null && date != dateError.date) viewModel.clearDateSaveError(dateError)
+    }
+    if (!detailUnavailable && initial != null) {
         when (dialog) {
             HistoryDialog.Add -> DateSelectionDialog(
                 initialDate = initial,
-                today = loaded.today,
+                today = loaded?.today ?: currentDate(),
                 currentDate = currentDate,
                 onDismiss = dismiss,
                 titleRes = R.string.history_add_date_title,
                 confirmRes = R.string.history_add_date_confirm,
-            ) { date ->
-                dismiss()
-                viewModel.addHistory(date)
-            }
+                saving = busy,
+                errorRes = errorRes,
+                onSelectionChanged = onSelectionChanged,
+                onConfirm = viewModel::addHistory,
+            )
             HistoryDialog.Actions -> HistoryActionsDialog(
                 date = initial,
                 onDismiss = dismiss,
@@ -195,15 +211,16 @@ internal fun DetailScreen(
             HistoryDialog.Change -> if (id != null) {
                 DateSelectionDialog(
                     initialDate = initial,
-                    today = loaded.today,
+                    today = loaded?.today ?: currentDate(),
                     currentDate = currentDate,
                     onDismiss = dismiss,
                     titleRes = R.string.history_change_date_title,
                     confirmRes = R.string.history_change_date_confirm,
-                ) { date ->
-                    dismiss()
-                    viewModel.changeHistoryDate(id, date)
-                }
+                    saving = busy,
+                    errorRes = errorRes,
+                    onSelectionChanged = onSelectionChanged,
+                    onConfirm = { date -> viewModel.changeHistoryDate(id, date) },
+                )
             }
             HistoryDialog.Delete -> if (id != null) {
                 AlertDialog(

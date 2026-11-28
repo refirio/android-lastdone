@@ -41,9 +41,16 @@ internal sealed interface DetailUiState {
 }
 
 internal enum class DetailMessage {
-    Recorded, Duplicate, DuplicateDate, RecordFailed, DateSaved, DateSaveFailed,
+    Recorded, Duplicate, RecordFailed, DateSaved, DateSaveFailed,
     HistoryDeleted, HistoryDeleteFailed, HistoryMissing, FutureDate,
 }
+
+internal sealed interface DateSaveResult {
+    data class Retry(val date: LocalDate, val error: DateSaveError) : DateSaveResult
+    data object Close : DateSaveResult
+}
+
+internal enum class DateSaveError { Duplicate, Future, AddFailed, ChangeFailed }
 
 internal enum class HistoryWrite(val success: DetailMessage, val failure: DetailMessage) {
     Today(DetailMessage.Recorded, DetailMessage.RecordFailed),
@@ -60,6 +67,8 @@ internal class DetailViewModel(
     private val loadAttempts = MutableStateFlow(0L)
     private val _writing = MutableStateFlow<HistoryWrite?>(null)
     val writing = _writing.asStateFlow()
+    private val _dateSaveResult = MutableStateFlow<DateSaveResult?>(null)
+    val dateSaveResult = _dateSaveResult.asStateFlow()
     private val notifications = Channel<DetailMessage>(Channel.BUFFERED)
     val messages = notifications.receiveAsFlow()
 
@@ -94,44 +103,80 @@ internal class DetailViewModel(
 
     fun recordToday() = writeHistory(HistoryWrite.Today) { recordToday(itemId) }
 
-    fun addHistory(date: LocalDate) = writeHistory(HistoryWrite.Add) { addHistory(itemId, date) }
+    fun addHistory(date: LocalDate) = writeHistory(HistoryWrite.Add, date) { addHistory(itemId, date) }
 
     fun changeHistoryDate(historyId: String, date: LocalDate) =
-        writeHistory(HistoryWrite.Change) { changeHistoryDate(historyId, date) }
+        writeHistory(HistoryWrite.Change, date) { changeHistoryDate(historyId, date) }
 
     fun deleteHistory(historyId: String) = writeHistory(HistoryWrite.Delete) { deleteHistory(historyId) }
 
+    fun clearDateSaveError(error: DateSaveResult.Retry) {
+        _dateSaveResult.compareAndSet(error, null)
+    }
+
+    fun dismissDateEditor(): Boolean {
+        if (_writing.value != null) return false
+        _dateSaveResult.value = null
+        return true
+    }
+
     private fun writeHistory(
         operation: HistoryWrite,
+        date: LocalDate? = null,
         execute: suspend LastDoneRepository.() -> OperationResult<*>,
     ) {
-        if (state.value !is DetailUiState.Loaded || !_writing.compareAndSet(null, operation)) return
+        if (state.value !is DetailUiState.Loaded || _dateSaveResult.value == DateSaveResult.Close ||
+            !_writing.compareAndSet(null, operation)
+        ) return
+        if (date != null) _dateSaveResult.value = null
         viewModelScope.launch {
             try {
                 when (val result = loadRepository().execute()) {
-                    is OperationResult.Success -> notifications.send(operation.success)
-                    Failure.DuplicateHistory -> notifications.send(
-                        if (operation == HistoryWrite.Today) DetailMessage.Duplicate else DetailMessage.DuplicateDate,
-                    )
-                    Failure.FutureDate -> notifications.send(DetailMessage.FutureDate)
-                    Failure.InvalidItemState -> retryLoad()
-                    Failure.NotFound -> when (operation) {
-                        HistoryWrite.Today, HistoryWrite.Add -> retryLoad()
-                        HistoryWrite.Change, HistoryWrite.Delete -> notifications.send(DetailMessage.HistoryMissing)
+                    is OperationResult.Success -> {
+                        if (date != null) _dateSaveResult.value = DateSaveResult.Close
+                        notifications.send(operation.success)
+                    }
+                    Failure.DuplicateHistory -> {
+                        if (date != null) _dateSaveResult.value = DateSaveResult.Retry(date, DateSaveError.Duplicate)
+                        else notifications.send(DetailMessage.Duplicate)
+                    }
+                    Failure.FutureDate -> {
+                        if (date != null) _dateSaveResult.value = DateSaveResult.Retry(date, DateSaveError.Future)
+                        else notifications.send(DetailMessage.FutureDate)
+                    }
+                    Failure.InvalidItemState -> {
+                        if (date != null) _dateSaveResult.value = DateSaveResult.Close
+                        retryLoad()
+                    }
+                    Failure.NotFound -> {
+                        if (date != null) _dateSaveResult.value = DateSaveResult.Close
+                        when (operation) {
+                            HistoryWrite.Today, HistoryWrite.Add -> retryLoad()
+                            HistoryWrite.Change, HistoryWrite.Delete -> notifications.send(DetailMessage.HistoryMissing)
+                        }
                     }
                     else -> {
                         Log.e("LastDone", "Unexpected history result: $operation, $result")
-                        notifications.send(operation.failure)
+                        showWriteFailure(operation, date)
                     }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 Log.e("LastDone", "History operation failed: $operation", error)
-                notifications.send(operation.failure)
+                showWriteFailure(operation, date)
             } finally {
                 _writing.value = null
             }
+        }
+    }
+
+    private suspend fun showWriteFailure(operation: HistoryWrite, date: LocalDate?) {
+        if (date == null) {
+            notifications.send(operation.failure)
+        } else {
+            val error = if (operation == HistoryWrite.Add) DateSaveError.AddFailed else DateSaveError.ChangeFailed
+            _dateSaveResult.value = DateSaveResult.Retry(date, error)
         }
     }
 }

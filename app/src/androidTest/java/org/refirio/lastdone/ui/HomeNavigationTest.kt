@@ -4,6 +4,7 @@ import android.icu.text.DateFormat
 import android.icu.text.DisplayContext
 import android.icu.util.TimeZone
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -591,6 +593,7 @@ class HomeNavigationTest {
         calendarDay(today).assertIsSelected()
         calendarDay(today.minusDays(2)).performClick()
         compose.onNodeWithText("記録する").performClick()
+        awaitGone("実施日を追加")
         assertLatestDate("2024年3月6日")
         compose.onNodeWithText("項目の詳細").assertIsDisplayed()
 
@@ -602,10 +605,22 @@ class HomeNavigationTest {
         clickFormControl("日付を指定して追加")
         compose.onNodeWithText("記録する").performClick()
         awaitText("この日は記録済みです")
+        awaitText("実施日を追加")
+        calendarDay(today).assertIsSelected()
+        compose.onNodeWithText("キャンセル").performClick()
         assertEquals(
             listOf(today, today.minusDays(2)),
             runBlocking { repository.observeHistory(item.id).first().map { it.performedAt } },
         )
+        clickFormControl("日付を指定して追加")
+        compose.onNodeWithText("この日は記録済みです").assertDoesNotExist()
+        compose.onNodeWithText("記録する").performClick()
+        awaitText("この日は記録済みです")
+        calendarDay(today.minusDays(1)).performClick()
+        compose.onNodeWithText("この日は記録済みです").assertDoesNotExist()
+        compose.onNodeWithText("記録する").performClick()
+        awaitGone("実施日を追加")
+        assertEquals(3, runBlocking { repository.observeHistory(item.id).first().size })
     }
 
     @Test
@@ -635,11 +650,18 @@ class HomeNavigationTest {
         calendarDay(newer.performedAt).performClick()
         compose.onNodeWithText("変更する").performClick()
         awaitText("この日は記録済みです")
+        awaitText("実施日を変更")
+        calendarDay(newer.performedAt).assertIsSelected()
+        compose.onNodeWithText("キャンセル").performClick()
         assertEquals(listOf(newer, older), runBlocking { repository.observeHistory(item.id).first() })
 
         openHistoryChange("2024年3月6日")
+        calendarDay(newer.performedAt).performClick()
+        compose.onNodeWithText("変更する").performClick()
+        awaitText("この日は記録済みです")
         calendarDay(today).performClick()
         compose.onNodeWithText("変更する").performClick()
+        awaitGone("実施日を変更")
         assertLatestDate("2024年3月8日")
         val first = historyRow("2024年3月8日").fetchSemanticsNode().boundsInRoot.top
         val second = historyRow("2024年3月7日").fetchSemanticsNode().boundsInRoot.top
@@ -648,6 +670,99 @@ class HomeNavigationTest {
             listOf(older.copy(performedAt = today), newer),
             runBlocking { repository.observeHistory(item.id).first() },
         )
+    }
+
+    @Test
+    fun pendingDateSaveBlocksDismissAndRepeatedSubmitThenCanRetrySameDate() {
+        val item = runBlocking { repository.createItem("履歴の再試行").value() }
+        val today = repository.today()
+        val releaseWrite = CompletableDeferred<Unit>()
+        val writes = AtomicInteger()
+        var fail = false
+        val restoration = StateRestorationTester(compose)
+        openApp(restoration = restoration) {
+            if (fail) {
+                writes.incrementAndGet()
+                releaseWrite.await()
+                throw IOException("Temporary failure")
+            }
+            repository
+        }
+        openDetail(item.name)
+        clickFormControl("日付を指定して追加")
+        calendarDay(today.minusDays(1)).performClick()
+        compose.runOnIdle { fail = true }
+        compose.onNodeWithText("記録する").performSemanticsAction(SemanticsActions.OnClick) { click ->
+            click()
+            click()
+        }
+        awaitText("保存中…")
+        compose.onNodeWithText("保存中…").assertIsNotEnabled()
+        compose.onNodeWithText("キャンセル").assertIsNotEnabled()
+        restoration.emulateSavedInstanceStateRestore()
+        awaitText("保存中…")
+        pressBack()
+        awaitText("保存中…")
+        assertEquals(1, writes.get())
+        releaseWrite.complete(Unit)
+        awaitText("記録できませんでした。もう一度お試しください。")
+        restoration.emulateSavedInstanceStateRestore()
+        awaitText("記録できませんでした。もう一度お試しください。")
+        calendarDay(today.minusDays(1)).assertIsSelected()
+        assertTrue(runBlocking { repository.observeHistory(item.id).first() }.isEmpty())
+
+        compose.runOnIdle { fail = false }
+        compose.onNodeWithText("記録する").performClick()
+        awaitGone("実施日を追加")
+        assertEquals(today.minusDays(1), runBlocking { repository.observeHistory(item.id).first().single().performedAt })
+    }
+
+    @Test
+    fun missingHistoryClosesDateEditorAndNotifies() {
+        val item = runBlocking { repository.createItem("変更中に消失", firstPerformedAt = repository.today()).value() }
+        val history = runBlocking { repository.observeHistory(item.id).first().single() }
+        openApp()
+        openDetail(item.name)
+        openHistoryChange("2024年3月8日")
+        runBlocking { repository.deleteHistory(history.id).value() }
+        compose.onNodeWithText("変更する").performClick()
+        awaitGone("実施日を変更")
+        awaitText("対象の履歴が見つかりません。")
+    }
+
+    @Test
+    fun dateBecomingFutureDuringWriteStaysSelectedAndItemDeletionClosesEditor() {
+        val item = runBlocking { repository.createItem("日付変更と項目消失").value() }
+        val today = repository.today()
+        val releaseWrite = CompletableDeferred<Unit>()
+        val writeStarted = CompletableDeferred<Unit>()
+        var intercept = false
+        openApp {
+            if (intercept) {
+                writeStarted.complete(Unit)
+                releaseWrite.await()
+            }
+            repository
+        }
+        openDetail(item.name)
+        clickFormControl("日付を指定して追加")
+        calendarDay(today).assertIsSelected()
+        compose.runOnIdle { intercept = true }
+        compose.onNodeWithText("記録する").performClick()
+        awaitText("保存中…")
+        assertTrue(writeStarted.isCompleted)
+        compose.runOnIdle {
+            instant = instant.minusSeconds(86_400)
+            dateChanges.value += 1
+        }
+        releaseWrite.complete(Unit)
+        awaitText("未来の日付は指定できません。")
+        calendarDay(today).assertIsSelected().assertIsNotEnabled()
+        compose.onNodeWithText("記録する").assertIsNotEnabled()
+        assertTrue(runBlocking { repository.observeHistory(item.id).first() }.isEmpty())
+        runBlocking { repository.softDeleteItem(item.id).value() }
+        awaitGone("実施日を追加")
+        awaitText("項目が見つかりません。削除された可能性があります。")
     }
 
     @Test
@@ -1383,13 +1498,19 @@ class HomeNavigationTest {
 
     private fun openApp(
         retryMaintenance: () -> Unit = {},
+        restoration: StateRestorationTester? = null,
         loadRepository: suspend () -> LastDoneRepository = { repository },
     ) {
-        compose.setContent {
+        val content: @Composable () -> Unit = {
             LastDoneTheme {
                 LastDoneNavHost(loadRepository, recentIcons, dateChanges, maintenanceFailed, retryMaintenance, currentDate = repository::today)
             }
         }
+        if (restoration != null) restoration.setContent(content) else compose.setContent(content)
+    }
+
+    private fun awaitGone(text: String) {
+        compose.waitUntil(10_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty() }
     }
 
     private fun awaitText(text: String, unmerged: Boolean = false) {

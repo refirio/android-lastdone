@@ -1,6 +1,8 @@
 package org.refirio.lastdone.ui.components
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CalendarLocale
 import androidx.compose.material3.DatePicker
@@ -8,16 +10,29 @@ import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DatePickerFormatter
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -46,6 +61,9 @@ internal fun DateSelectionDialog(
     onDismiss: () -> Unit,
     @StringRes titleRes: Int? = null,
     @StringRes confirmRes: Int = R.string.confirm_date,
+    saving: Boolean = false,
+    @StringRes errorRes: Int? = null,
+    onSelectionChanged: (LocalDate?) -> Unit = {},
     onConfirm: (LocalDate) -> Unit,
 ) {
     val latestToday = rememberUpdatedState(today)
@@ -60,8 +78,16 @@ internal fun DateSelectionDialog(
     val standardFormatter = DatePickerDefaults.dateFormatter()
     val formatter = remember(standardFormatter) { GregorianPickerFormatter(standardFormatter) }
     val candidate = state.selectedDateMillis?.toPickerDate()
+    val latestOnSelectionChanged = rememberUpdatedState(onSelectionChanged)
+    LaunchedEffect(candidate) { latestOnSelectionChanged.value(candidate) }
+
     DatePickerDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!saving) onDismiss() },
+        properties = DialogProperties(
+            dismissOnBackPress = !saving,
+            dismissOnClickOutside = !saving,
+            usePlatformDefaultWidth = false,
+        ),
         confirmButton = {
             TextButton(
                 onClick = {
@@ -70,25 +96,51 @@ internal fun DateSelectionDialog(
                         onConfirm(selected)
                     }
                 },
-                enabled = candidate != null && candidate.year >= 1 && !candidate.isAfter(today),
-            ) { Text(stringResource(confirmRes)) }
+                enabled = !saving && candidate != null && candidate.year >= 1 && !candidate.isAfter(today),
+            ) { Text(stringResource(if (saving) R.string.item_saving else confirmRes)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            TextButton(onClick = onDismiss, enabled = !saving) { Text(stringResource(R.string.cancel)) }
         },
     ) {
-        DatePicker(
-            state = state,
-            dateFormatter = formatter,
-            title = {
-                val padding = Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp)
-                if (titleRes == null) {
-                    DatePickerDefaults.DatePickerTitle(state.displayMode, modifier = padding)
-                } else {
-                    Text(stringResource(titleRes), modifier = padding)
-                }
-            },
-        )
+        Column {
+            val focusManager = LocalFocusManager.current
+            val focusRequester = remember { FocusRequester() }
+            LaunchedEffect(saving) { if (saving) focusManager.clearFocus() }
+            val pickerModifier = if (saving) {
+                Modifier.pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                        }
+                    }
+                }.onPreviewKeyEvent { true }.clearAndSetSemantics { hideFromAccessibility() }
+            } else Modifier
+            Box(Modifier.weight(1f, fill = false).then(pickerModifier)) {
+                DatePicker(
+                    state = state,
+                    dateFormatter = formatter,
+                    focusRequester = if (saving) null else focusRequester,
+                    title = {
+                        val padding = Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp)
+                        if (titleRes == null) {
+                            DatePickerDefaults.DatePickerTitle(state.displayMode, modifier = padding)
+                        } else {
+                            Text(stringResource(titleRes), modifier = padding)
+                        }
+                    },
+                )
+            }
+            if (errorRes != null) {
+                Text(
+                    stringResource(errorRes),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
     }
 }
 
