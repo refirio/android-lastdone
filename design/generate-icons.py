@@ -44,21 +44,18 @@ def mono_layer(color):
     return mono
 
 
-def masked(layer, size, round_icon, padding=0):
+def masked(layer, size, round_icon):
     inset = (LAYER - VIEWPORT) // 2
     center = layer.crop((inset, inset, LAYER - inset, LAYER - inset)).convert("RGBA")
-    inner = VIEWPORT - padding * 2
-    tile = Image.new("RGBA", (VIEWPORT, VIEWPORT))
-    tile.paste(center.resize((inner, inner), LANCZOS), (padding, padding))
-    mask = Image.new("L", tile.size)
+    mask = Image.new("L", center.size)
     draw = ImageDraw.Draw(mask)
-    box = (padding, padding, VIEWPORT - padding - 1, VIEWPORT - padding - 1)
+    box = (0, 0, VIEWPORT - 1, VIEWPORT - 1)
     if round_icon:
         draw.ellipse(box, fill=255)
     else:
-        draw.rounded_rectangle(box, radius=round(inner * 0.22), fill=255)
-    tile.putalpha(ImageChops.multiply(tile.getchannel("A"), mask))
-    return tile.resize((size, size), LANCZOS)
+        draw.rounded_rectangle(box, radius=round(VIEWPORT * 0.22), fill=255)
+    center.putalpha(mask)
+    return center.resize((size, size), LANCZOS)
 
 
 def comparison(destination, title, columns, size=192):
@@ -86,12 +83,6 @@ def main():
     drawables.mkdir(exist_ok=True)
     color.save(drawables / "ic_launcher_background.webp", lossless=True, method=6)
     mono.save(drawables / "ic_launcher_monochrome.webp", lossless=True, method=6)
-
-    for density, size in (("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxhdpi", 192)):
-        for circle, name in ((False, "ic_launcher"), (True, "ic_launcher_round")):
-            masked(color, size, circle, padding=10).save(
-                RES / f"mipmap-{density}" / f"{name}.webp", lossless=True, method=6
-            )
 
     store_path = DESIGN / "google-play-icon.png"
     if args.write_play_icon:
