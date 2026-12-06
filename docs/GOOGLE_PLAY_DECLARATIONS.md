@@ -1,6 +1,6 @@
 # 最後にいつやった？ — Google Play申告資料
 
-STEP 12-5C。公式資料の確認日 2026-11-29（JST）。本資料は初回公開時の申告方針、根拠、提出前の確認事項を記録する。掲載文言・素材・公開手順・成果物保管は[公開準備資料](GOOGLE_PLAY_PREPARATION.md)を参照。
+STEP 12-6G-5更新。基本資料の確認日 2026-11-29、標準バックアップの追加調査日 2026-12-06（JST）。本資料は初回公開時の申告方針、根拠、提出前の確認事項を記録する。掲載文言・素材・公開手順・成果物保管は[公開準備資料](GOOGLE_PLAY_PREPARATION.md)を参照。
 
 ## 対象と状態
 
@@ -13,8 +13,8 @@ STEP 12-5C。公式資料の確認日 2026-11-29（JST）。本資料は初回�
 | 公開用成果物 | `/Users/refirio/Documents/AndroidReleases/LastDone/1.0-build1/release/app-release.aab` |
 | AAB SHA-256 | `642e5dfcea88db25fe044260a1d5121f8db8ade283d8bdc2712a263c3b3b722c` |
 | 検証 | STEP 12-3Cで署名・構造・対応マッピングを確認済み。今回は保管済み `SHA256SUMS.txt` でAABとマッピングを再照合 |
-| 公開方針 | 日本のみ、無料、13歳以上を対象。広告・課金・アカウントなし |
-| Consoleの状態 | 申告の入力・提出・承認は未実施。質問票、分岐、プレビュー、審査結果は未確認 |
+| 公開方針 | 日本のみ、日本語、無料、13歳以上を対象。広告・課金・アカウントなし |
+| Consoleの状態 | データセーフティは収集なし・共有なしで登録済み。製品版は審査提出前。その他の入力状態はConsoleで最終照合する |
 
 根拠は[仕様](SPEC.md)、[Android設計](ANDROID_DESIGN.md)、[公開準備資料](GOOGLE_PLAY_PREPARATION.md)、Releaseの実装・依存関係、署名済みAABから取得したマージ済みManifest、STEP 12-3C・12-5A・12-5Bの結果。
 
@@ -24,7 +24,7 @@ STEP 12-5C。公式資料の確認日 2026-11-29（JST）。本資料は初回�
 
 | 項目 | 採用予定の回答・適用 | 根拠・状態 |
 |---|---|---|
-| データセーフティ | 収集なし・共有なし | 採用予定。OS標準バックアップ等の扱いに解釈上の留保あり。下記参照。[データセーフティ](https://support.google.com/googleplay/android-developer/answer/10787469) |
+| データセーフティ | 収集なし・共有なし | 登録済み・維持。OS標準バックアップ等の扱いに解釈上の留保あり。下記参照。[データセーフティ](https://support.google.com/googleplay/android-developer/answer/10787469) |
 | 広告 | なし | 公開時の基本申告。アプリ内表示・広告SDK・WebViewなし。実装確認。[アプリの審査準備](https://support.google.com/googleplay/android-developer/answer/9859455) |
 | 広告ID | 使用しない | 欄の表示を確認。Releaseに `AD_ID`、広告ID取得コード・SDKなし。実装確認。[広告ID](https://support.google.com/googleplay/android-developer/answer/6048248) |
 | アプリへのアクセス／審査用アカウント | すべての機能にアクセス制限なし／不要 | 公開時の基本申告。ログイン、認証コード、課金、招待、アプリ内の地域・年齢による制限なし。日本のみの配信はストア設定。実装確認。[アプリの審査準備](https://support.google.com/googleplay/android-developer/answer/9859455) |
@@ -41,9 +41,9 @@ STEP 12-5C。公式資料の確認日 2026-11-29（JST）。本資料は初回�
 
 署名済みAABのマージ済みManifestの要求権限はAndroidXのアプリ固有の署名レベル権限1件。INTERNET・AD_IDなし。Roomの内部サービスはFGSではない。依存関係はAndroidX・Compose・Room・DataStore・Kotlin・ICU4J等。広告・分析・クラッシュ送信・認証・決済SDKは検出されなかった。確認は実装と公開用成果物の静的照合。
 
-## データセーフティの回答案
+## データセーフティの回答方針
 
-| 設問 | 採用予定の回答 |
+| 設問 | 回答方針 |
 |---|---|
 | ユーザーデータの収集／第三者へのデータ共有 | いいえ／いいえ |
 | 収集データの種類／共有データの種類／収集目的 | 該当なし |
@@ -60,9 +60,9 @@ STEP 12-5C。公式資料の確認日 2026-11-29（JST）。本資料は初回�
 
 Googleは収集をアプリから端末外への送信と定義する。この定義とOSが転送主体であることを根拠に、標準バックアップ・端末間転送は本アプリの収集・共有に含めない方針で進める。**この経路を直接規定したGoogle公式資料は確認できておらず、解釈上の留保がある。** 利用者が自分のDrive等へ直接アップロードするFAQや、E2EEの除外をこの構成にそのまま適用していない。バックアップ設定は維持する。[収集・共有の定義とFAQ](https://support.google.com/googleplay/android-developer/answer/10787469)
 
-Consoleの説明と公開プレビューを確認し、対象範囲を判断できない場合は、正式提出前にGoogle Playサポートへの確認を検討する。問い合わせ文案は以下。送信は未実施。
+STEP 12-6G-4Aでは、OSのクラウドバックアップとサーバーを経由しない直接端末間移行を分けて確認した。いずれもアプリや同梱SDKに送信処理がないことを判断根拠とした。対応OS全体でのE2EEの成立は除外根拠にしていない。[Auto Backupの転送方式と暗号化条件](https://developer.android.com/identity/data/autobackup)
 
-> Android標準のAuto BackupとOS標準の直接端末間転送のみを有効にしています。RoomとDataStoreはバックアップ対象ですが、アプリ・同梱SDKに独自の外部送信処理はなく、開発者がバックアップを取得・閲覧する経路もありません。このクラウドバックアップと直接端末間転送を、データセーフティの「収集」または「共有」に含める必要がありますか？
+STEP 12-6G-5で、登録済みの「収集なし・共有なし」、標準バックアップ・端末間移行、公開プライバシーポリシーを維持すると決定した。製品版提出前のサポート問い合わせは行わず、Googleから指摘があった場合に該当経路を追加調査し、必要に応じて回答を見直す。Googleによる個別確認は得ていない。
 
 ## 対象年齢と未成年者関連要件
 
@@ -108,17 +108,12 @@ STEP 12-5Aで公開本文、HTTPS疎通、アプリ内URLとの一致を確認�
 
 日本向けレーティングは質問票の結果を確認して確定する。iOS版の4+は参考値。iOSではSwiftDataとUserDefaultsを使用し、公開申告は収集なし。Androidの回答はGoogle Playの定義に基づく。[IARC質問票の案内](https://support.google.com/googleplay/android-developer/answer/9859655) · [ESRBの評価指標](https://www.esrb.org/ratings-guide/) · [iOS版の公開情報](https://apps.apple.com/jp/app/id6834817065)
 
-## STEP 12-6の入稿・確認チェックリスト
+## 製品版提出前の申告確認
 
-- [ ] アプリのコンテンツの必須カード一覧を記録。広告、広告ID、アクセス、健康、金融、政府関連、プライバシーポリシーURL、その他表示項目を本資料と照合する。
-- [ ] データセーフティの収集・共有、削除、暗号化、アカウントの分岐と公開プレビューを確認。標準バックアップ・移行に関する説明で判断できない場合は、正式提出前にサポート確認を検討する。
-- [ ] IARCの実際の設問を確認して回答し、日本向け結果とインタラクティブ要素を確認。固定リンクの扱いに不明点があれば、正式提出前に該当設問を示して確認する。
-- [ ] 対象年齢3枠を設定し、ファミリー・未成年者関連の追加設問と必要な対応を確認。リンク先の本文・表示を確認する。追加要件の適用や対応範囲が読めない場合は、正式提出前に日本のみの配信と実装事実を示して確認する。
-- [ ] 開発者アカウントの状態、本番アクセス、Android開発者確認とパッケージ登録、表示されたアカウント単位の確認事項を確認する。取引業者ステータスは表示・適用範囲を確認し、アカウントの実態に即して回答する。既存個人アカウント向けの条件は実画面で照合する。
-- [ ] 専用アップロード鍵の公開証明書を照合し、Play App Signingを設定。署名済みAABの受理、内部テスト配布、配布用署名とインストール・動作を確認する。
-- [ ] 掲載画像の受け付けとプレビューを確認する。タブレット縦10:16は両枠で確認する。
-
-[審査準備](https://support.google.com/googleplay/android-developer/answer/9859455) · [2026年10月の公式告知](https://support.google.com/googleplay/android-developer/answer/18100766) · [パッケージ登録](https://support.google.com/googleplay/android-developer/answer/16984799) · [Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756) · [内部テスト](https://support.google.com/googleplay/android-developer/answer/9845334)
+- [ ] 必須申告カードに未完了がないことを確認。広告、広告ID、アクセス、健康、金融、政府関連、プライバシーポリシーURLを照合する。
+- [ ] データセーフティは収集なし・共有なしを確認し、公開プレビューを照合する。
+- [ ] IARCの日本向け結果、設定した対象年齢3枠、追加設問・表示された要求を確認する。
+- [ ] 配信・成果物・掲載素材の最終確認は[公開準備資料のSTEP 12-7](GOOGLE_PLAY_PREPARATION.md#step-12-7--製品版の審査公開)を参照する。
 
 ## 将来の再確認
 
