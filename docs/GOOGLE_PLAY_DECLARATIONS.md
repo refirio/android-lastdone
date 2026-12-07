@@ -14,7 +14,7 @@ STEP 12-6G-5更新。基本資料の確認日 2026-11-29、標準バックアッ
 | AAB SHA-256 | `642e5dfcea88db25fe044260a1d5121f8db8ade283d8bdc2712a263c3b3b722c` |
 | 検証 | STEP 12-3Cで署名・構造・対応マッピングを確認済み。今回は保管済み `SHA256SUMS.txt` でAABとマッピングを再照合 |
 | 公開方針 | 日本のみ、日本語、無料、13歳以上を対象。広告・課金・アカウントなし |
-| Consoleの状態 | データセーフティは収集なし・共有なしで登録済み。製品版は審査提出前。その他の入力状態はConsoleで最終照合する |
+| Consoleの状態 | データセーフティは収集なし・共有なしで登録済み。製品版は指摘・修正要求なしで承認され、2026-12-07（JST）にユーザーが正式公開を確認。OS標準バックアップの申告解釈には引き続き留保がある |
 
 根拠は[仕様](SPEC.md)、[Android設計](ANDROID_DESIGN.md)、[公開準備資料](GOOGLE_PLAY_PREPARATION.md)、Releaseの実装・依存関係、署名済みAABから取得したマージ済みManifest、STEP 12-3C・12-5A・12-5Bの結果。
 
@@ -108,7 +108,7 @@ STEP 12-5Aで公開本文、HTTPS疎通、アプリ内URLとの一致を確認�
 
 日本向けレーティングは質問票の結果を確認して確定する。iOS版の4+は参考値。iOSではSwiftDataとUserDefaultsを使用し、公開申告は収集なし。Androidの回答はGoogle Playの定義に基づく。[IARC質問票の案内](https://support.google.com/googleplay/android-developer/answer/9859655) · [ESRBの評価指標](https://www.esrb.org/ratings-guide/) · [iOS版の公開情報](https://apps.apple.com/jp/app/id6834817065)
 
-## 製品版提出前の申告確認
+## 製品版提出前の申告確認項目（次回参照用）
 
 - [ ] 必須申告カードに未完了がないことを確認。広告、広告ID、アクセス、健康、金融、政府関連、プライバシーポリシーURLを照合する。
 - [ ] データセーフティは収集なし・共有なしを確認し、公開プレビューを照合する。
